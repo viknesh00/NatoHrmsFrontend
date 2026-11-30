@@ -1,5 +1,5 @@
 import { colorToken } from "./color-token";
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const employee = { employeeId: 'E001', firstName: 'Asha', lastName: 'Rao', email: 'asha@example.test', userName: 'asha@example.test', department: 'Engineering', accessRole: 'Employee', isActive: true, projectAssigned: '', isDefaultPasswordChanged: true };
 async function workspace(page: Page, records = false, profile = employee) {
@@ -11,7 +11,7 @@ async function workspace(page: Page, records = false, profile = employee) {
       : url.includes('GetEmployeeLeave') || url.includes('Leave?') ? { leaves: [], holidays: [] }
       : url.includes('GetUser/') ? [profile]
       : url.includes('WorkStatus/GetAll') ? [{ workStatusId: 3, submissionId: 7, salCode: 'FFM GG', pmName: 'Abitha Krishnan', pmEmail: null, startDate: '2026-11-11T00:00:00', endDate: '2026-11-13T00:00:00', workStatus: 'Active', asset: 'ipad; Mac', comments: 'FE is working good in activity with no issue\\nTest FE is working good in activity with no issue', activity: 'Build; Cutover', firstName: 'suvasish', lastName: 'paul', passportNo: 'B00136032', city: 'Offenach', country: 'Germany', employeeStatus: 'Active', hasSiemensIdCard: 'Yes' }]
-      : url.includes('WorkStatus/Report') ? [{ ...employee, passportNo: 'P-100', city: 'Chennai', country: 'India', employeeStatus: 'Active', salCode: 'SAL-1', pmName: 'Manager One', startDate: '2026-01-01', endDate: null, workStatus: 'Active', asset: 'Laptop; Badge', comments: 'Laptop handover completed', activity: 'Orientation; Setup' }]
+      : url.includes('WorkStatus/Report') ? [{ ...employee, passportNo: 'P-100', city: 'Chennai', country: 'India', employeeStatus: 'Active', salCode: 'SAL-1,SAL-2', pmName: 'Manager One', startDate: '2026-01-01', endDate: null, workStatus: 'Active', asset: 'Laptop; Badge', comments: 'Laptop handover completed', activity: 'Orientation; Setup' }]
       : url.includes('EmployeeOnboarding/Get/') ? { ...employee, submissionId: 1, submittedAt: '2026-11-01T09:00:00' }
       : records && url.endsWith('/User/All') ? Array.from({ length: 23 }, (_, i) => ({ ...employee, employeeId: `E${String(i + 1).padStart(3, '0')}`, firstName: i === 0 ? 'Asha' : `Employee ${i + 1}`, email: `employee${i + 1}@example.test` }))
       : [];
@@ -123,6 +123,173 @@ test('shows work status report comments, assets and activity columns', async ({ 
   await expect(page.getByRole('cell', { name: 'Laptop handover completed' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Laptop, Badge' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Orientation, Setup' })).toBeVisible();
+
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  const panel = page.locator('.pt-filter-panel');
+  for (const label of ['Employee Status', 'SAL Code', 'PM Name', 'Work Status']) {
+    await expect(panel.locator('label').filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
+  }
+  await panel.getByRole('button', { name: 'SAL Code', exact: true }).click();
+  await panel.getByText('SAL-2', { exact: true }).click();
+  await panel.getByRole('button', { name: 'Apply Filters' }).click();
+  await expect(page.getByRole('cell', { name: 'Asha Rao', exact: true })).toBeVisible();
+  await expect(page.locator('.pt-chip-row')).toContainText('SAL-2');
+});
+
+async function pasteText(input: Locator, text: string) {
+  await input.evaluate((element, value) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', value);
+    element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+  }, text);
+}
+
+function multipartValue(payload: string | null, field: 'salCode' | 'mobileNumber' | 'whatsAppNumber') {
+  return payload?.match(new RegExp(`name="${field}"\\r?\\n\\r?\\n([^\\r\\n]*)`))?.[1];
+}
+
+test('submits separate SAL code entries and a country code from the public employee form', async ({ page }) => {
+  await page.route('**/EmployeeDetails/Submit', route => route.fulfill({ json: {} }));
+  await page.goto('/employee-details');
+  await page.getByLabel('First name').fill('Asha');
+  await page.getByLabel('Last name').fill('Rao');
+  await page.getByRole('button', { name: /Date of birth/ }).click();
+  await page.locator(`button[data-day="${new Date().toLocaleDateString('en-US')}"]`).click();
+  await page.getByLabel('Place of birth').fill('Chennai');
+  await page.getByRole('textbox', { name: /^Passport number/ }).fill('P123456');
+
+  const salCode = page.getByLabel('SAL code');
+  const longCode = 'SITE-MUNICH-EMPLOYEE-ASSIGNMENT-SAL-CODE-2026-01';
+  await salCode.pressSequentially('SAL-1,');
+  await expect(salCode).toBeEmpty();
+  await expect(page.getByRole('button', { name: 'Remove SAL-1', exact: true })).toBeVisible();
+  await pasteText(salCode, `SAL-2, SAL-3, sal-1, , ${longCode}`);
+  await expect(page.getByRole('button', { name: 'Remove SAL-2', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove SAL-3', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove sal-1', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Remove SAL-2', exact: true }).click();
+  await page.getByLabel(/Do you have a valid Siemens ID card/).selectOption('No');
+
+  const mobile = page.getByRole('textbox', { name: /^Mobile number/ });
+  const countryCode = page.getByRole('button', { name: 'Mobile number country code' });
+  const mobileBox = await mobile.boundingBox();
+  const countryBox = await countryCode.boundingBox();
+  expect(mobileBox?.width).toBeGreaterThan(120);
+  expect(mobileBox?.height).toBe(countryBox?.height);
+  await countryCode.click();
+  const picker = page.getByRole('dialog', { name: 'Select mobile number country code' });
+  await picker.getByRole('textbox', { name: 'Search country or code' }).fill('+91');
+  await picker.getByRole('option', { name: /India/ }).click();
+  await expect(countryCode).toContainText('+91');
+  await expect(mobile).toBeFocused();
+  await mobile.fill('98765 43210');
+  await expect(mobile).toHaveValue('9876543210');
+  await pasteText(mobile, '+44 7700 900123');
+  await expect(countryCode).toContainText('+44');
+  await expect(mobile).toHaveValue('7700900123');
+  await page.getByRole('checkbox', { name: 'Same as mobile number' }).check();
+  await expect(page.getByRole('textbox', { name: 'WhatsApp number' })).toHaveValue('7700900123');
+
+  await page.getByLabel('Personal email ID').fill('asha@example.test');
+  await page.getByLabel('City').fill('Chennai');
+  await page.getByRole('textbox', { name: /^Country/ }).fill('India');
+  await page.getByLabel('Current address').fill('10 Main Street');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j3xkAAAAASUVORK5CYII=', 'base64');
+  await page.locator('#passport-copy-input').setInputFiles({ name: 'passport.png', mimeType: 'image/png', buffer: png });
+  await page.locator('#passport-photo-input').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png });
+  await page.getByRole('checkbox', { name: /shared with my consent/ }).check();
+
+  const sent = page.waitForRequest(request => request.url().endsWith('/EmployeeDetails/Submit') && request.method() === 'POST');
+  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  const payload = (await sent).postData();
+  expect(multipartValue(payload, 'salCode')).toBe(`SAL-1, SAL-3, ${longCode}`);
+  expect(multipartValue(payload, 'mobileNumber')).toBe('+44 7700900123');
+  expect(multipartValue(payload, 'whatsAppNumber')).toBe('+44 7700900123');
+  await expect(page.getByText('Thank you! Your details have been submitted')).toBeVisible();
+});
+
+test('saves separate SAL code entries and edits the mobile number in onboarding', async ({ page }) => {
+  await workspace(page, false, { ...employee, accessRole: 'Admin' });
+  const submission = {
+    ...employee, submissionId: 7, dateOfBirth: '1990-01-01', placeOfBirth: 'Chennai',
+    mobileNumber: '+4915123456789', passportNo: 'P123456', salCode: 'SAL-1',
+    personalEmail: 'asha@example.test', city: 'Chennai', country: 'India',
+    currentAddress: '10 Main Street', employeeStatus: 'Active', hasSiemensIdCard: 'No',
+  };
+  await page.route('**/EmployeeOnboarding/Get/7', route => route.fulfill({ json: submission }));
+  await page.route('**/EmployeeOnboarding/GetAll', route => route.fulfill({ json: [submission] }));
+  await page.route('**/EmployeeOnboarding/Update', route => {
+    const payload = route.request().postData();
+    submission.salCode = multipartValue(payload, 'salCode') ?? '';
+    submission.mobileNumber = multipartValue(payload, 'mobileNumber') ?? '';
+    return route.fulfill({ json: {} });
+  });
+  await page.goto('/onboarding/edit/7');
+  const salCode = page.getByLabel('SAL code');
+  await expect(page.getByRole('button', { name: 'Remove SAL-1', exact: true })).toBeVisible();
+  await salCode.pressSequentially('SAL@2,');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(salCode).toHaveAccessibleDescription('SAL Code contains invalid characters');
+  await page.getByRole('button', { name: 'Remove SAL@2', exact: true }).click();
+  await salCode.fill('SAL-2');
+  await salCode.press('Enter');
+  await expect(page.getByRole('button', { name: 'Remove SAL-2', exact: true })).toBeVisible();
+
+  const mobile = page.getByRole('textbox', { name: /^Mobile number/ });
+  const countryCode = page.getByRole('button', { name: 'Mobile number country code' });
+  await expect(countryCode).toContainText('+49');
+  await expect(mobile).toHaveValue('15123456789');
+  expect((await mobile.boundingBox())?.width).toBeGreaterThan(120);
+  await countryCode.click();
+  await page.getByRole('textbox', { name: 'Search country or code' }).fill('United Arab Emirates');
+  await page.getByRole('option', { name: /United Arab Emirates/ }).click();
+  await expect(mobile).toHaveValue('15123456789');
+  await mobile.fill('50 123 4567');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page).toHaveURL(/\/onboarding$/);
+  expect(submission.salCode).toBe('SAL-1, SAL-2');
+  expect(submission.mobileNumber).toBe('+971 501234567');
+
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  const panel = page.locator('.pt-filter-panel');
+  for (const label of ['SAL Code', 'Employee Status', 'Work Status', 'City', 'Country', 'N-Cons Status', 'ID Card Status']) {
+    await expect(panel.locator('label').filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
+  }
+  await panel.getByRole('button', { name: 'SAL Code', exact: true }).click();
+  await panel.getByText('SAL-2', { exact: true }).click();
+  await panel.getByRole('button', { name: 'Apply Filters' }).click();
+  await expect(page.getByRole('cell', { name: 'Asha Rao', exact: true })).toBeVisible();
+  await expect(page.locator('.pt-chip-row')).toContainText('SAL-2');
+});
+
+test('adds separate activities with commas in the work status editor', async ({ page }) => {
+  await workspace(page, false, { ...employee, accessRole: 'Admin' });
+  await page.route('**/WorkStatus/Activities', route => route.fulfill({ json: [{ activityName: 'Audit' }] }));
+  await page.goto('/work-status');
+  await page.getByRole('button', { name: 'Edit work status for suvasish paul' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Work status', exact: true });
+  await expect(dialog.getByRole('button', { name: 'Remove FFM GG', exact: true })).toBeVisible();
+  await dialog.getByLabel('SAL code').pressSequentially('SAL-2,');
+  await expect(dialog.getByRole('button', { name: 'Remove SAL-2', exact: true })).toBeVisible();
+  await dialog.getByText('Activity', { exact: true }).click();
+  await expect(dialog.getByRole('option', { name: /^Audit\b/ })).toBeVisible();
+  const input = dialog.getByRole('textbox', { name: 'Search Activity' });
+  await input.pressSequentially('Deploy,');
+  await expect(input).toBeEmpty();
+  await input.fill('audit, Prepare, prepare,, Review');
+  await expect(input).toBeEmpty();
+  await input.fill('Follow-up');
+  await input.press('Enter');
+  for (const name of ['Build', 'Cutover', 'Deploy', 'Audit', 'Prepare', 'Review', 'Follow-up']) {
+    await expect(dialog.getByRole('button', { name: `Remove ${name}`, exact: true })).toHaveCount(1);
+  }
+  const saved = page.waitForRequest(request => request.url().endsWith('/WorkStatus/Save') && request.method() === 'POST');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  expect((await saved).postDataJSON()).toMatchObject({
+    salCode: 'FFM GG, SAL-2',
+    activities: ['Build', 'Cutover', 'Deploy', 'Audit', 'Prepare', 'Review', 'Follow-up'],
+  });
+  await expect(dialog).toHaveCount(0);
 });
 
 test('shows and filters all Work Status fields from the API response', async ({ page }) => {

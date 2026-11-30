@@ -10,6 +10,8 @@ import { FormInput, FormSelect, FormTextarea, FormDate, FormMonth } from "../../
 import FileUploadBox from "../../components/FileUploadBox";
 import MultiFileUploadBox from "../../components/MultiFileUploadBox";
 import PhoneField, { buildPhone, findCountry } from "../../components/PhoneField";
+import SalCodeField from "../../components/SalCodeField";
+import { getSalCodesError, normalizeSalCodes } from "../../shared/salCodes";
 
 /* ──────────────────────────────────────────────
    Constants
@@ -173,7 +175,8 @@ export default function EmployeeDetailsForm() {
 
     if (!v("passportNo")) e.passportNo = "Passport No. is required";
     else if (!/^[A-Za-z0-9]{6,20}$/.test(v("passportNo"))) e.passportNo = "Passport No. must be 6-20 letters or digits";
-    if (v("salCode") && !/^[A-Za-z0-9\-_/ ]{1,50}$/.test(v("salCode"))) e.salCode = "SAL Code contains invalid characters";
+    const salCodesError = getSalCodesError(v("salCode"));
+    if (salCodesError) e.salCode = salCodesError;
 
     if (!v("city")) e.city = "City is required";
     if (!v("country")) e.country = "Country is required";
@@ -231,6 +234,7 @@ export default function EmployeeDetailsForm() {
         : k === "siemensIdReceivedMonth" ? (formvalues.hasSiemensIdCard === "Yes" ? ymToMy(formvalues.siemensIdReceivedMonth) : "")
         : k === "mobileNumber" ? buildPhone(phone.countryIso, phone.number)
         : k === "whatsAppNumber" ? buildPhone(whatsapp.countryIso, whatsapp.number)
+        : k === "salCode" ? normalizeSalCodes(formvalues.salCode)
         : formvalues[k].trim()));
     formData.append("passportCopy", passportCopy);
     formData.append("passportPhoto", passportPhoto);
@@ -323,7 +327,7 @@ export default function EmployeeDetailsForm() {
             <Group title="Passport and site">
               <div className="fc-row fc-row-2">
                 <Q name="passportNo"><FormInput label="Passport number" required value={formvalues.passportNo} onChange={set("passportNo")} error={errors.passportNo} hint="Letters and digits only" maxLength={20} /></Q>
-                <Q name="salCode"><FormInput label="SAL code" value={formvalues.salCode} onChange={set("salCode")} error={errors.salCode} hint="Exactly as given to you" maxLength={50} /></Q>
+                <Q name="salCode"><SalCodeField value={formvalues.salCode} onChange={set("salCode")} error={errors.salCode} /></Q>
               </div>
             </Group>
 
@@ -342,10 +346,10 @@ export default function EmployeeDetailsForm() {
 
             <Group title="Contact">
               <div className="fc-row fc-row-2">
-                <Q name="mobileNumber"><PhoneField label="Mobile number" required countryIso={phone.countryIso} number={phone.number} onChange={(v) => { setPhone(v); clearError("mobileNumber"); }} error={errors.mobileNumber} hint="Select the country code, then enter digits only" placeholder="1512 3456789" /></Q>
+                <Q name="mobileNumber"><PhoneField label="Mobile number" required countryIso={phone.countryIso} number={phone.number} onChange={(v) => { setPhone(v); clearError("mobileNumber"); }} error={errors.mobileNumber} hint="Select a country code or paste a number with its country code." /></Q>
                 <Q name="nConsEmail"><FormInput label="N-Cons email ID" type="email" value={formvalues.nConsEmail} onChange={set("nConsEmail")} error={errors.nConsEmail} hint="Your work email" maxLength={150} /></Q>
                 <Q name="nConsEmailStatus"><FormSelect label="N-Cons email status" options={withPlaceholder("Select status", EMAIL_STATUS_OPTIONS)} value={formvalues.nConsEmailStatus} onChange={set("nConsEmailStatus")} error={errors.nConsEmailStatus} /></Q>
-                <Q name="whatsAppNumber"><PhoneField label="WhatsApp number" countryIso={whatsapp.countryIso} number={whatsapp.number} onChange={(v) => { setSameAsMobile(false); setWhatsapp(v); clearError("whatsAppNumber"); }} error={errors.whatsAppNumber} hint="If applicable" placeholder="1512 3456789" />
+                <Q name="whatsAppNumber"><PhoneField label="WhatsApp number" countryIso={whatsapp.countryIso} number={whatsapp.number} onChange={(v) => { setSameAsMobile(false); setWhatsapp(v); clearError("whatsAppNumber"); }} error={errors.whatsAppNumber} hint="If applicable" />
                   <label className="flex items-center gap-[8px] mt-[8px] text-[13px] text-[var(--text-secondary)] cursor-pointer" >
                   <Checkbox  checked={sameAsMobile} onCheckedChange={checked => ((e) => setSameAsMobile(e.target.checked))({ target: { checked: checked === true } })} className="cursor-pointer"  />
                   Same as mobile number

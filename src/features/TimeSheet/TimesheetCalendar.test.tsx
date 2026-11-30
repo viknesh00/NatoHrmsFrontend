@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import dayjs from "dayjs";
 import TimesheetCalendar from "./TimesheetCalendar";
@@ -35,8 +35,12 @@ test("switches between month, week, and agenda while preserving date restriction
 test("returns to the current month and disables forward navigation", async () => {
   await openCalendar();
   expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+  });
   expect(screen.getByRole("button", { name: "Next month" })).toBeEnabled();
-  fireEvent.click(screen.getByRole("button", { name: "Today" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+  });
   expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
 });

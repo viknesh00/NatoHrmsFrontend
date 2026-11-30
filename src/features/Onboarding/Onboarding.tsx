@@ -13,6 +13,7 @@ import Breadcrumb from "../../shared/services/Breadcrumb";
 import ProTable from "../../components/ProTable";
 import { getCookie } from "../../auth/Cookies";
 import { FormDate, FormInput, FormMultiSelect } from "../../components/FormComponents";
+import { splitSalCodes } from "../../shared/salCodes";
 
 // Name, the selection box and Actions can never be hidden
 const ALWAYS_VISIBLE = ["select", "fullName", "actions"];
@@ -25,6 +26,7 @@ const MULTI_FILTERS = [
   { key: "nConsStatuses", field: "nConsEmailStatus", label: "N-Cons Status" },
   { key: "idCardStatuses", field: "hasSiemensIdCard", label: "ID Card Status" },
 ];
+const getFilterValues = (row, field) => field === "salCode" ? splitSalCodes(row.salCode) : [String(row[field] ?? "")];
 const EMPTY_FILTER = { from: "", to: "", assets: [], activities: [], comment: "", ...Object.fromEntries(MULTI_FILTERS.map((f) => [f.key, []])) };
 const NOT_ASSIGNED = "Not assigned";
 const splitValues = (v) => (v ? String(v).split(";").map((x) => x.trim()).filter(Boolean) : []);
@@ -217,23 +219,23 @@ export default function Onboarding() {
     { field: "dobText", label: "Date of Birth", accessorFn: (row) => row.dateOfBirth, valueFormatter: fmtDate },
     { field: "mobileNumber", label: "Mobile" },
     { field: "passportNo", label: "Passport No." },
-    { field: "salCode", label: "SAL Code", filterable: true },
-    { field: "employeeStatus", label: "Employee Status", filterable: true },
-    { field: "workStatus", label: "Work Status", filterable: true },
+    { field: "salCode", label: "SAL Code" },
+    { field: "employeeStatus", label: "Employee Status" },
+    { field: "workStatus", label: "Work Status" },
     { field: "workPmName", label: "PM Name" },
     { field: "workStartText", label: "Work Start Date", accessorFn: (row) => row.workStartDate, valueFormatter: fmtDate },
     { field: "workEndText", label: "Work End Date", accessorFn: (row) => row.workStartDate ? (row.workEndDate ? fmtDate(row.workEndDate) : "Ongoing") : "N/A" },
     { field: "workAsset", label: "Asset", maxWidth: 160 },
     { field: "workComments", label: "Comments" },
     { field: "workActivity", label: "Activity", maxWidth: 160 },
-    { field: "city", label: "City", filterable: true },
-    { field: "country", label: "Country", filterable: true },
+    { field: "city", label: "City" },
+    { field: "country", label: "Country" },
     { field: "nConsEmail", label: "N-Cons Email" },
-    { field: "nConsEmailStatus", label: "N-Cons Status", filterable: true },
+    { field: "nConsEmailStatus", label: "N-Cons Status" },
     { field: "personalEmail", label: "Personal Email" },
     { field: "visaType", label: "Visa / Permit" },
     { field: "visaExpiryText", label: "Visa Expiry", accessorFn: (row) => row.workVisaExpiryDate, valueFormatter: fmtDate },
-    { field: "hasSiemensIdCard", label: "ID Card Status", filterable: true },
+    { field: "hasSiemensIdCard", label: "ID Card Status" },
     { field: "certificateCount", label: "Certificates" },
     { field: "siemensMonthText", label: "Siemens ID Received", accessorFn: (row) => row.siemensIdReceivedMonth, valueFormatter: (value) => value ? dayjs(value).format("MMM YYYY") : "N/A" },
     { field: "whatsAppNumber", label: "WhatsApp" },
@@ -282,7 +284,7 @@ export default function Onboarding() {
     return { ...row, workStatus: record.workStatus, workPmName: record.pmName || "N/A", workStartDate: record.startDate, workEndDate: record.endDate, workStartText: fmtDate(record.startDate), workEndText: record.endDate ? fmtDate(record.endDate) : "Ongoing", workAssets: assetsForPeriod, workAsset: assetsForPeriod.join(", ") || "N/A", workComments: record.comments || "N/A", workActivities: activitiesForPeriod, workActivity: activitiesForPeriod.join(", ") || "N/A" };
   };
   const visibleRows = list.map((row) => dateActive ? asOfPeriod(row) : row).filter((row) => {
-    if (MULTI_FILTERS.some((filter) => filters[filter.key].length && !filters[filter.key].includes(String(row[filter.field] ?? "")))) return false;
+    if (MULTI_FILTERS.some(({ key, field }) => filters[key].length && !getFilterValues(row, field).some((value) => filters[key].includes(value)))) return false;
     if (filters.assets.length && !(row.workAssets || []).some((asset) => filters.assets.includes(asset))) return false;
     if (filters.activities.length && !(row.workActivities || []).some((activity) => filters.activities.includes(activity))) return false;
     if (filters.comment.trim() && !(row.workComments || "").toLowerCase().includes(filters.comment.trim().toLowerCase())) return false;
@@ -291,7 +293,7 @@ export default function Onboarding() {
   const assetOptions = useMemo(() => [...new Set([...assetMaster, ...workRecords.flatMap((record) => splitValues(record.asset))].filter(Boolean))].sort(), [assetMaster, workRecords]);
   const activityOptions = useMemo(() => [...new Set([...activityMaster, ...workRecords.flatMap((record) => splitValues(record.activity))].filter(Boolean))].sort(), [activityMaster, workRecords]);
   const multiOptions = useMemo(() => Object.fromEntries(MULTI_FILTERS.map((filter) => {
-    const values = new Set(list.map((row) => String(row[filter.field] ?? "")).filter(Boolean));
+    const values = new Set(list.flatMap((row) => getFilterValues(row, filter.field)).filter(Boolean));
     if (filter.field === "workStatus") values.add(NOT_ASSIGNED);
     return [filter.key, [...values].sort()];
   })), [list]);
