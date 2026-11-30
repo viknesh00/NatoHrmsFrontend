@@ -123,7 +123,7 @@ test('opens the onboarding dashboard and applies department navigation rules', a
   const sidebar = page.getByRole('complementary', { name: 'Primary navigation' });
   await expect(sidebar.getByRole('link', { name: 'Dashboard', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(sidebar.getByRole('link', { name: 'Onboarding', exact: true })).toBeVisible();
-  await expect(sidebar.getByRole('link', { name: 'Attendance', exact: true })).toHaveCount(0);
+  await expect(sidebar.getByRole('link', { name: 'Attendance', exact: true })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'Employees', exact: true })).toHaveCount(0);
 });
 
