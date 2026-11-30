@@ -10,7 +10,9 @@ export const menuItems: NavigationItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: <LayoutDashboard size={20} />, roles: ["Admin", "Manager", "TeamLead", "Employee", "Onboarding"] },
   { to: "/employees", label: "Employees", icon: <Users size={20} />, roles: ["Admin", "Manager", "TeamLead"] },
   { to: "/vcard", label: "Digital Business Card", icon: <ContactRound size={20} />, roles: ["Admin", "Manager", "TeamLead", "Employee", "Onboarding"] },
-  { to: "/organization-chart", label: "Organization", icon: <Network size={20} />, roles: ["Admin", "Manager", "TeamLead"] },
+  {
+    to: "/organization-chart", label: "Organization", icon: <Network size={20} />, roles: [], hiddenDepartments: ["onboarding", "Admin", "Manager", "TeamLead"]
+  },
   { to: "/onboarding", label: "Onboarding", icon: <UserCheck size={20} />, roles: ["Admin", "Manager", "TeamLead", "Employee", "Onboarding"], departments: ["onboarding"] },
   { to: "/work-status", label: "Work Status", icon: <Briefcase size={20} />, roles: ["Manager", "TeamLead", "Employee", "Onboarding"], departments: ["onboarding"] },
   { to: "/work-status-report", label: "Work Status Report", icon: <FileBarChart2 size={20} />, roles: ["Manager", "TeamLead"], departments: ["onboarding"] },

@@ -150,7 +150,7 @@ export function FormMultiSelect({ label, required, hint, error, options = [], va
 }
 
 /* ── FormCreatableMultiSelect ── */
-export function FormCreatableMultiSelect({ label, required, hint, error, options = [], value = [], onChange, onCreate, onDeleteOption, placeholder = "Select or add...", disabled, maxLength = 100 }: Record<string, any>) {
+export function FormCreatableMultiSelect({ label, required, hint, error, options = [], value = [], onChange, onCreate, allowCustomValues = false, onDeleteOption, placeholder = "Select or add...", disabled, maxLength = 100 }: Record<string, any>) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -161,7 +161,7 @@ export function FormCreatableMultiSelect({ label, required, hint, error, options
   const shown = options.filter((option) => String(option).toLocaleLowerCase().includes(query));
   const exists = options.some((option) => String(option).toLocaleLowerCase() === query)
     || value.some((item) => String(item).toLocaleLowerCase() === query);
-  const canAdd = Boolean(onCreate && typed && !exists);
+  const canAdd = Boolean((onCreate || allowCustomValues) && typed && !exists);
 
   useEffect(() => {
     const closeOutside = (event) => {
@@ -177,8 +177,25 @@ export function FormCreatableMultiSelect({ label, required, hint, error, options
   const toggle = (option) => onChange?.(
     value.includes(option) ? value.filter((item) => item !== option) : [...value, option]
   );
+  const addCustomValues = (input: string) => {
+    const selected = new Set(value.map((item) => item.toLocaleLowerCase()));
+    const additions = [];
+    for (const entry of input.split(",")) {
+      const name = entry.trim();
+      const key = name.toLocaleLowerCase();
+      if (!name || selected.has(key)) continue;
+      selected.add(key);
+      additions.push(options.find((option) => option.toLocaleLowerCase() === key) ?? name);
+    }
+    if (additions.length) onChange?.([...value, ...additions]);
+    setText("");
+  };
   const addNew = async () => {
     if (busy || !canAdd) return;
+    if (allowCustomValues) {
+      addCustomValues(typed);
+      return;
+    }
     setBusy(true);
     try {
       const saved = await onCreate(typed);
@@ -236,13 +253,25 @@ export function FormCreatableMultiSelect({ label, required, hint, error, options
               <Input
                 autoFocus
                 autoComplete="off"
-                maxLength={maxLength}
+                maxLength={allowCustomValues ? undefined : maxLength}
                 aria-label={`Search ${label || "options"}`}
-                placeholder={onCreate ? "Search or type a new value" : "Search"}
+                placeholder={onCreate || allowCustomValues ? "Search or type a new value" : "Search"}
                 value={text}
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => {
+                  const input = event.target.value;
+                  if (allowCustomValues && input.includes(",")) addCustomValues(input);
+                  else setText(input);
+                }}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && canAdd) { event.preventDefault(); void addNew(); }
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                    if (allowCustomValues && typed) {
+                      event.preventDefault();
+                      addCustomValues(typed);
+                    } else if (canAdd) {
+                      event.preventDefault();
+                      void addNew();
+                    }
+                  }
                   if (event.key === "Escape") setOpen(false);
                 }}
                 className="fc-input px-[10px] py-[7px] text-[13px]"

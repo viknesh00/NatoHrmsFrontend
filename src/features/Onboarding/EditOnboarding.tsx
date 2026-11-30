@@ -11,10 +11,12 @@ import LoadingMask from "../../shared/services/LoadingMask";
 import Breadcrumb from "../../shared/services/Breadcrumb";
 import { FormInput, FormSelect, FormTextarea, FormDate, FormMonth } from "../../components/FormComponents";
 import PhoneField, { buildPhone, findCountry, parsePhone } from "../../components/PhoneField";
+import SalCodeField from "../../components/SalCodeField";
 import FileUploadBox from "../../components/FileUploadBox";
 import MultiFileUploadBox from "../../components/MultiFileUploadBox";
 import Group from "../../components/GroupCard";
 import { getCookie } from "../../auth/Cookies";
+import { getSalCodesError, normalizeSalCodes, toSalCodeFieldValue } from "../../shared/salCodes";
 
 const STATUS_OPTIONS = [{ label: "Active", value: "Active" }, { label: "Inactive", value: "Inactive" }];
 
@@ -64,7 +66,7 @@ export default function EditOnboarding() {
         setForm({
           firstName: d.firstName || "", lastName: d.lastName || "",
           dateOfBirth: d.dateOfBirth ? d.dateOfBirth.split("T")[0] : "",
-          placeOfBirth: d.placeOfBirth || "", passportNo: d.passportNo || "", salCode: d.salCode || "",
+          placeOfBirth: d.placeOfBirth || "", passportNo: d.passportNo || "", salCode: toSalCodeFieldValue(d.salCode),
           personalEmail: d.personalEmail || "", city: d.city || "", country: d.country || "",
           currentAddress: d.currentAddress || "", nConsEmail: d.nConsEmail || "", nConsEmailStatus: d.nConsEmailStatus || "",
           visaType: d.visaType || "", workVisaExpiryDate: d.workVisaExpiryDate ? d.workVisaExpiryDate.split("T")[0] : "",
@@ -72,9 +74,11 @@ export default function EditOnboarding() {
           employeeStatus: d.employeeStatus || "Active",
           siemensIdReceivedMonth: d.siemensIdReceivedMonth ? d.siemensIdReceivedMonth.slice(0, 7) : "",
         });
-        setPhone(parsePhone(d.mobileNumber));
-        if (d.whatsAppNumber) setWhatsapp(parsePhone(d.whatsAppNumber));
-        setSameAsMobile(!!d.whatsAppNumber && d.whatsAppNumber === d.mobileNumber);
+        const mobile = parsePhone(d.mobileNumber);
+        const whatsApp = parsePhone(d.whatsAppNumber);
+        setPhone(mobile);
+        setWhatsapp(whatsApp);
+        setSameAsMobile(!!whatsApp.number && whatsApp.countryIso === mobile.countryIso && whatsApp.number === mobile.number);
       })
       .catch((err) => { ToastError(err.response?.data?.message || "Failed to load details"); navigate("/onboarding"); })
       .finally(() => setLoading(false));
@@ -191,7 +195,8 @@ export default function EditOnboarding() {
     }
     if (!v("passportNo")) e.passportNo = "Passport No. is required";
     else if (!/^[A-Za-z0-9]{6,20}$/.test(v("passportNo"))) e.passportNo = "Passport No. must be 6-20 letters or digits";
-    if (v("salCode") && !/^[A-Za-z0-9\-_/ ]{1,50}$/.test(v("salCode"))) e.salCode = "SAL Code contains invalid characters";
+    const salCodesError = getSalCodesError(v("salCode"));
+    if (salCodesError) e.salCode = salCodesError;
     if (!v("city")) e.city = "City is required";
     if (!v("country")) e.country = "Country is required";
     if (!v("currentAddress")) e.currentAddress = "Current Address is required";
@@ -208,7 +213,8 @@ export default function EditOnboarding() {
 
     const fd = new FormData();
     fd.append("submissionId", id);
-    Object.keys(form).forEach((k) => fd.append(k, (k === "dateOfBirth" || k === "workVisaExpiryDate") ? isoToDmy(form[k]) : k === "siemensIdReceivedMonth" ? (form.hasSiemensIdCard === "Yes" ? ymToMy(form[k]) : "") : form[k].trim()));
+    const fields = { ...form, salCode: normalizeSalCodes(form.salCode) };
+    Object.keys(fields).forEach((k) => fd.append(k, (k === "dateOfBirth" || k === "workVisaExpiryDate") ? isoToDmy(fields[k]) : k === "siemensIdReceivedMonth" ? (fields.hasSiemensIdCard === "Yes" ? ymToMy(fields[k]) : "") : fields[k].trim()));
     fd.append("mobileNumber", buildPhone(phone.countryIso, phone.number));
     fd.append("whatsAppNumber", buildPhone(whatsapp.countryIso, whatsapp.number));
     if (newCopy) fd.append("passportCopy", newCopy);
@@ -276,7 +282,7 @@ export default function EditOnboarding() {
         <Group title="Passport and site">
           <div className="fc-row fc-row-2">
             <FormInput label="Passport number" required value={form.passportNo} onChange={set("passportNo")} error={errors.passportNo} maxLength={20} />
-            <FormInput label="SAL code" value={form.salCode} onChange={set("salCode")} error={errors.salCode} maxLength={50} />
+            <SalCodeField value={form.salCode} onChange={set("salCode")} error={errors.salCode} />
             <FormSelect label="Status" required options={STATUS_OPTIONS} value={form.employeeStatus} onChange={set("employeeStatus")} error={errors.employeeStatus} />
           </div>
         </Group>
@@ -296,12 +302,12 @@ export default function EditOnboarding() {
         <Group title="Contact">
           <div className="fc-row fc-row-2">
             <PhoneField label="Mobile number" required countryIso={phone.countryIso} number={phone.number}
-              onChange={(v) => { setPhone(v); clearError("mobileNumber"); }} error={errors.mobileNumber} placeholder="1512 3456789" />
+              onChange={(v) => { setPhone(v); clearError("mobileNumber"); }} error={errors.mobileNumber} />
             <FormInput label="N-Cons email ID" type="email" value={form.nConsEmail} onChange={set("nConsEmail")} error={errors.nConsEmail} maxLength={150} />
             <FormSelect label="N-Cons email status" options={[{ label: "Select status", value: "" }, ...EMAIL_STATUS_OPTIONS]} value={form.nConsEmailStatus} onChange={set("nConsEmailStatus")} error={errors.nConsEmailStatus} />
             <div>
             <PhoneField label="WhatsApp number" countryIso={whatsapp.countryIso} number={whatsapp.number}
-              onChange={(v) => { setSameAsMobile(false); setWhatsapp(v); clearError("whatsAppNumber"); }} error={errors.whatsAppNumber} placeholder="1512 3456789" />
+              onChange={(v) => { setSameAsMobile(false); setWhatsapp(v); clearError("whatsAppNumber"); }} error={errors.whatsAppNumber} />
             <label className="flex items-center gap-[8px] mt-[8px] text-[13px] text-[var(--text-secondary)] cursor-pointer" >
               <Checkbox  checked={sameAsMobile} onCheckedChange={checked => ((e) => setSameAsMobile(e.target.checked))({ target: { checked: checked === true } })} className="cursor-pointer"  />
               Same as mobile number

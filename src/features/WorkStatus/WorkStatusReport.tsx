@@ -11,16 +11,17 @@ import { FormDate, FormMultiSelect } from "../../components/FormComponents";
 import { Button } from "../../components/ui/button";
 import { getCookie } from "../../auth/Cookies";
 import WorkStatusDetailSheet from "./WorkStatusDetailSheet";
+import { splitSalCodes } from "../../shared/salCodes";
 
 const fmtDate = (d) => (d ? dayjs(d).format("DD-MM-YYYY") : "N/A");
 const split = (value) => (value ? String(value).split(",").map((item) => item.trim()).filter(Boolean) : []);
 const FILTERS = [
   { key: "employeeStatuses", label: "Employee Status", get: (row) => [row.employeeStatus] },
-  { key: "salCodes", label: "SAL Code", get: (row) => [row.salCode] },
+  { key: "salCodes", label: "SAL Code", get: (row) => splitSalCodes(row.salCode) },
   { key: "pmNames", label: "PM Name", get: (row) => [row.pmName] },
   { key: "statuses", label: "Work Status", get: (row) => [row.workStatus] },
   { key: "assets", label: "Asset", get: (row) => (row.asset === "N/A" ? [] : split(row.asset)) },
-  { key: "activities", label: "Activity", get: (row) => (row.activity === "N/A" ? [] : split(row.activity)) },
+  { key: "activities", label: "Activity", get: (row) => row.activities },
 ];
 const EMPTY_FILTER = Object.fromEntries(FILTERS.map(({ key }) => [key, []]));
 
@@ -44,16 +45,20 @@ export default function WorkStatusReport() {
     const q = [f && `from=${f}`, t && `to=${t}`].filter(Boolean).join("&");
     setLoading(true);
     getRequest("WorkStatus/Report" + (q ? `?${q}` : ""))
-      .then((res) => setRows((res.data || []).map((r) => ({
-        ...r,
-        employeeName: `${r.firstName} ${r.lastName}`.trim(),
-        location: [r.city, r.country].filter(Boolean).join(", ") || "N/A",
-        startDateText: fmtDate(r.startDate),
-        endDateText: r.endDate ? fmtDate(r.endDate) : "N/A",
-        asset: (r.asset ? String(r.asset).split(";").map((item) => item.trim()).filter(Boolean).join(", ") : "") || "N/A",
-        comments: r.comments || "N/A",
-        activity: (r.activity || "").split(";").map((item) => item.trim()).filter(Boolean).join(", ") || "N/A",
-      }))))
+      .then((res) => setRows((res.data || []).map((r) => {
+        const activities = (r.activity || "").split(";").map((item) => item.trim()).filter(Boolean);
+        return {
+          ...r,
+          employeeName: `${r.firstName} ${r.lastName}`.trim(),
+          location: [r.city, r.country].filter(Boolean).join(", ") || "N/A",
+          startDateText: fmtDate(r.startDate),
+          endDateText: r.endDate ? fmtDate(r.endDate) : "N/A",
+          asset: (r.asset ? String(r.asset).split(";").map((item) => item.trim()).filter(Boolean).join(", ") : "") || "N/A",
+          comments: r.comments || "N/A",
+          activities,
+          activity: activities.join(", ") || "N/A",
+        };
+      })))
       .catch((err) => ToastError(err.response?.data?.message || "Failed to load the report"))
       .finally(() => setLoading(false));
   };
@@ -70,12 +75,12 @@ export default function WorkStatusReport() {
     { field: "employeeName", label: "Employee" },
     { field: "passportNo", label: "Passport No." },
     { field: "location", label: "City / Country" },
-    { field: "employeeStatus", label: "Employee Status", filterable: true },
-    { field: "salCode", label: "SAL Code", filterable: true },
-    { field: "pmName", label: "PM Name", filterable: true },
+    { field: "employeeStatus", label: "Employee Status" },
+    { field: "salCode", label: "SAL Code" },
+    { field: "pmName", label: "PM Name" },
     { field: "startDateText", label: "Start Date" },
     { field: "endDateText", label: "End Date" },
-    { field: "workStatus", label: "Work Status", filterable: true },
+    { field: "workStatus", label: "Work Status" },
     { field: "asset", label: "Asset", maxWidth: 160 },
     { field: "comments", label: "Comments", maxWidth: 280 },
     { field: "activity", label: "Activity", maxWidth: 200 },

@@ -15,6 +15,22 @@
 .fc-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ghost); background: var(--card); }
 .fc-input:disabled { opacity: 0.55; cursor: not-allowed; background: var(--bg); }
 .fc-input::placeholder { color: var(--text-muted); }
+.phone-field-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+}
+.phone-field-controls .fc-input { height: auto; min-height: 44px; }
+.phone-field-controls .phone-field-country { width: auto; padding: 0 10px; }
+.phone-field-search .fc-input { padding-left: 32px; }
+.sal-code-control { min-height: 44px; padding: 5px 10px; }
+.sal-code-control:focus-within {
+  border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-ghost); background: var(--card);
+}
+.sal-code-control[data-invalid="true"] { border-color: var(--coral); }
+@media (pointer: coarse) {
+  .phone-field-controls input.fc-input, .phone-field-search .fc-input, .sal-code-control input { font-size: 16px; }
+}
 textarea.fc-input { resize: vertical; min-height: 80px; line-height: 1.6; }
 .fc-input-wrap { position: relative; }
 .fc-input-icon { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--text-muted); }

@@ -10,15 +10,17 @@ import { ToastError, ToastSuccess } from "../../shared/services/ToastMsg";
 import LoadingMask from "../../shared/services/LoadingMask";
 import Breadcrumb from "../../shared/services/Breadcrumb";
 import ProTable from "../../components/ProTable";
-import { FormInput, FormSelect, FormDate, FormCombo, FormCreatableMultiSelect, FormTextarea, FormMultiSelect } from "../../components/FormComponents";
+import { FormSelect, FormDate, FormCombo, FormCreatableMultiSelect, FormTextarea, FormMultiSelect } from "../../components/FormComponents";
 import { getCookie } from "../../auth/Cookies";
 import WorkStatusDetailSheet from "./WorkStatusDetailSheet";
+import SalCodeField from "../../components/SalCodeField";
+import { getSalCodesError, normalizeSalCodes, splitSalCodes, toSalCodeFieldValue } from "../../shared/salCodes";
 
 const STATUS_OPTIONS = [{ label: "Active", value: "Active" }, { label: "Deactive", value: "Deactive" }];
 const fmtDate = (d) => (d ? dayjs(d).format("DD-MM-YYYY") : "N/A");
 const splitValues = (v) => (v ? String(v).split(";").map((x) => x.trim()).filter(Boolean) : []);
 const TABLE_FILTERS = [
-  { key: "salCodes", label: "SAL Code", get: (r) => [r.salCode] },
+  { key: "salCodes", label: "SAL Code", get: (r) => splitSalCodes(r.salCode) },
   { key: "pmNames", label: "PM Name", get: (r) => [r.pmName] },
   { key: "statuses", label: "Work Status", get: (r) => [r.workStatus] },
   { key: "assets", label: "Asset", get: (r) => splitValues(r.asset) },
@@ -49,6 +51,10 @@ export default function WorkStatus() {
   const [filterDraft, setFilterDraft] = useState(EMPTY_TABLE_FILTERS);
   const [filters, setFilters] = useState(EMPTY_TABLE_FILTERS);
 
+  const loadActivities = () => getRequest("WorkStatus/Activities")
+    .then((res) => setActivities((res.data || []).map((a) => a.activityName)))
+    .catch(() => {});
+
   const load = () => {
     setLoading(true);
     getRequest("WorkStatus/GetAll" + (employeeFilter ? `?submissionId=${employeeFilter}` : ""))
@@ -70,7 +76,7 @@ export default function WorkStatus() {
     getRequest("EmployeeOnboarding/GetAll").then((res) => setEmployees(res.data || [])).catch(() => {});
     getRequest("WorkStatus/PmList").then((res) => setPms(res.data || [])).catch(() => {});
     getRequest("WorkStatus/Assets").then((res) => setAssets((res.data || []).map((a) => a.assetName))).catch(() => {});
-    getRequest("WorkStatus/Activities").then((res) => setActivities((res.data || []).map((a) => a.activityName))).catch(() => {});
+    void loadActivities();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [employeeFilter]);
 
@@ -82,12 +88,12 @@ export default function WorkStatus() {
   const openAdd = () => {
     const emp = employees.find((e) => String(e.submissionId) === employeeFilter);
     setErrors({});
-    setForm({ ...EMPTY, submissionId: employeeFilter || "", salCode: emp?.salCode || "" });
+    setForm({ ...EMPTY, submissionId: employeeFilter || "", salCode: toSalCodeFieldValue(emp?.salCode) });
   };
   const openEdit = (r) => {
     setErrors({});
     setForm({
-      workStatusId: r.workStatusId, submissionId: String(r.submissionId), salCode: r.salCode, pmName: r.pmName,
+      workStatusId: r.workStatusId, submissionId: String(r.submissionId), salCode: toSalCodeFieldValue(r.salCode), pmName: r.pmName,
       startDate: r.startDate ? r.startDate.split("T")[0] : "", endDate: r.endDate ? r.endDate.split("T")[0] : "", workStatus: r.workStatus,
       assets: splitValues(r.asset), comments: r.comments || "", activities: splitValues(r.activity),
     });
@@ -97,7 +103,7 @@ export default function WorkStatus() {
   const pickEmployee = (e) => {
     const v = e.target.value;
     const emp = employees.find((x) => String(x.submissionId) === v);
-    setForm((p) => ({ ...p, submissionId: v, salCode: p.salCode || emp?.salCode || "" }));
+    setForm((p) => ({ ...p, submissionId: v, salCode: p.salCode || toSalCodeFieldValue(emp?.salCode) }));
     setErrors((p) => ({ ...p, submissionId: undefined }));
   };
 
@@ -129,8 +135,8 @@ export default function WorkStatus() {
   const save = () => {
     const e: Record<string, any> = {};
     if (!form.submissionId) e.submissionId = "Please select an employee";
-    if (!form.salCode.trim()) e.salCode = "SAL Code is required";
-    else if (!/^[A-Za-z0-9\-_/ ]{1,50}$/.test(form.salCode.trim())) e.salCode = "SAL Code contains invalid characters";
+    const salCodesError = getSalCodesError(form.salCode, true);
+    if (salCodesError) e.salCode = salCodesError;
     if (!form.pmName.trim()) e.pmName = "PM Name is required";
     if (!form.startDate) e.startDate = "Start Date is required";
     if (form.startDate && form.endDate && form.endDate < form.startDate) e.endDate = "End Date cannot be before Start Date";
@@ -141,12 +147,12 @@ export default function WorkStatus() {
     const pm = pms.find((p) => p.name === pmName);
     setLoading(true);
     postRequest("WorkStatus/Save", {
-      workStatusId: form.workStatusId, submissionId: Number(form.submissionId), salCode: form.salCode.trim(),
+      workStatusId: form.workStatusId, submissionId: Number(form.submissionId), salCode: normalizeSalCodes(form.salCode),
       pmName, pmEmail: pm?.email || null,
       startDate: form.startDate, endDate: form.endDate || null, workStatus: form.workStatus,
       assets: form.assets, comments: form.comments.trim() || null, activities: form.activities,
     })
-      .then(() => { ToastSuccess("Work status saved"); setForm(null); load(); })
+      .then(() => { ToastSuccess("Work status saved"); setForm(null); load(); void loadActivities(); })
       .catch((err) => {
         const data = err.response?.data;
         if (data?.errors && typeof data.errors === "object") setErrors(data.errors);
@@ -186,7 +192,7 @@ export default function WorkStatus() {
       renderCell: (row) => (
         <div className="flex gap-[4px]" >
           <Button variant="ghost" type="button" className="icon-btn" title="View details" aria-label={`View work status details for ${row.employeeName}`} onClick={() => setDetailRecord(row)}><Eye size={15} /></Button>
-          {canWrite && <Button variant="ghost" type="button" className="icon-btn" title="Edit" aria-label={`Edit work status for ${row.employeeName}`} onClick={() => openEdit(row)}><Pencil size={15} /></Button>}
+          {canEdit && <Button variant="ghost" type="button" className="icon-btn" title="Edit" aria-label={`Edit work status for ${row.employeeName}`} onClick={() => openEdit(row)}><Pencil size={15} /></Button>}
           {canEdit && <Button variant="ghost" type="button" className="icon-btn" title="Delete" onClick={() => setDeleteTarget(row)}><Trash2 size={15} /></Button>}
         </div>
       ),
@@ -235,7 +241,7 @@ export default function WorkStatus() {
             <div className="p-[8px_24px_4px] max-h-[70vh] overflow-y-auto" >
               <FormSelect label="Employee" required options={employeeOptions} value={form.submissionId} onChange={pickEmployee} error={errors.submissionId} disabled={!!form.workStatusId} />
               <div className="fc-row fc-row-2">
-                <FormInput label="SAL Code" required value={form.salCode} onChange={set("salCode")} error={errors.salCode} maxLength={50} />
+                <SalCodeField required value={form.salCode} onChange={set("salCode")} error={errors.salCode} />
                 <FormCombo label="PM Name" required options={pms.map((p) => p.name)} value={form.pmName} error={errors.pmName} maxLength={150}
                   placeholder="Select or type the PM name"
                   onChange={(v) => { setForm((p) => ({ ...p, pmName: v })); setErrors((p) => ({ ...p, pmName: undefined })); }} />
@@ -244,7 +250,20 @@ export default function WorkStatus() {
               </div>
               <div className="fc-row fc-row-2">
                 <FormSelect label="Work Status" required options={STATUS_OPTIONS} value={form.workStatus} onChange={set("workStatus")} error={errors.workStatus} />
-                <FormCreatableMultiSelect label="Activity" options={activities} value={form.activities} error={errors.activity} placeholder={canEdit ? "Select or add activities" : "Select activities"} onCreate={canEdit ? createOption("Activity", setActivities, "activityName") : undefined} onDeleteOption={canEdit ? (name) => setOptionDelete({ kind: "Activity", name }) : undefined} onChange={(v) => setForm((p) => ({ ...p, activities: v }))} />
+                <FormCreatableMultiSelect
+                  label="Activity"
+                  options={activities}
+                  value={form.activities}
+                  error={errors.activity}
+                  placeholder={canEdit ? "Select or add activities" : "Select activities"}
+                  hint={canEdit ? "Press comma or Enter to add an activity." : undefined}
+                  allowCustomValues={canEdit}
+                  onDeleteOption={canEdit ? (name) => setOptionDelete({ kind: "Activity", name }) : undefined}
+                  onChange={(value) => {
+                    setForm((prev) => ({ ...prev, activities: value }));
+                    setErrors((prev) => ({ ...prev, activity: undefined }));
+                  }}
+                />
               </div>
               <FormCreatableMultiSelect label="Asset" options={assets} value={form.assets} error={errors.asset} placeholder={canEdit ? "Select or add assets" : "Select assets"} onCreate={canEdit ? createOption("Asset", setAssets, "assetName") : undefined} onDeleteOption={canEdit ? (name) => setOptionDelete({ kind: "Asset", name }) : undefined} onChange={(v) => setForm((p) => ({ ...p, assets: v }))} />
               <FormTextarea label="Comments" value={form.comments} onChange={set("comments")} error={errors.comments} maxLength={1000} rows={3} placeholder="Any notes for this work status" />

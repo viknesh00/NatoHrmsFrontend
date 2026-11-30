@@ -1,12 +1,8 @@
 import { cn } from "cn";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-// Mobile number field with country-code dropdown (flag + dial code) and digits-only input.
-// Uses the same fc-* look as the other shared form components.
-
-// Mobile number field with country-code dropdown (flag + dial code) and digits-only input.
-// Uses the same fc-* look as the other shared form components.
-import React, { useState, useRef, useEffect } from "react";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { useId, useRef, useState } from "react";
 import { ChevronDown, Search } from "lucide-react";
 
 // [ISO code, country name, dial code]
@@ -45,12 +41,17 @@ export const findCountry = (iso) => COUNTRIES.find((c) => c.iso === iso) || COUN
 // Combine selected country + typed digits into "+91 9876543210"
 export const buildPhone = (iso, number) => (number ? `+${findCountry(iso).dial} ${number}` : "");
 
-// "+91 9876543210" -> { countryIso: "IN", number: "9876543210" }
-export const parsePhone = (value) => {
-  const m = /^\+(\d{1,4})[\s-]*(.*)$/.exec((value || "").trim());
-  if (!m) return { countryIso: "DE", number: (value || "").replace(/\D/g, "") };
-  const country = COUNTRIES.find((c) => c.dial === m[1]) || COUNTRIES[0];
-  return { countryIso: country.iso, number: m[2].replace(/\D/g, "") };
+export const parsePhone = (value: string | null | undefined, fallbackIso = "DE") => {
+  const text = value?.trim() ?? "";
+  const digits = text.replace(/\D/g, "");
+  if (text.startsWith("+")) {
+    const preferred = findCountry(fallbackIso);
+    const country = digits.startsWith(preferred.dial)
+      ? preferred
+      : COUNTRIES.find(({ dial }) => digits.startsWith(dial));
+    if (country) return { countryIso: country.iso, number: digits.slice(country.dial.length) };
+  }
+  return { countryIso: fallbackIso, number: digits };
 };
 
 const flagUrl = (iso) => `https://flagcdn.com/w40/${iso.toLowerCase()}.png`;
@@ -60,110 +61,111 @@ const Flag = ({ iso }: Record<string, any>) => (
     className="w-[22px] h-[16px] shrink-[0]" style={{objectFit: "cover", borderRadius: "var(--radius)", boxShadow: "var(--shadow-sm)"}} />
 );
 
-export default function PhoneField({ label, required, hint, error, countryIso, number, onChange, placeholder = "Mobile number" }: Record<string, any>) {
+export default function PhoneField({ label, required, hint, error, countryIso, number, onChange }: Record<string, any>) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const ref = useRef(null);
-  const id = React.useId();
+  const numberInput = useRef<HTMLInputElement>(null);
+  const focusNumberOnClose = useRef(false);
+  const id = useId();
 
   const country = findCountry(countryIso);
-  const maxDigits = Math.max(15 - country.dial.length, 4); // E.164: total digits <= 15
-
-  useEffect(() => {
-    const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
-
   const q = query.trim().toLowerCase().replace(/^\+/, "");
   const list = !q ? COUNTRIES : COUNTRIES.filter((c) =>
     c.name.toLowerCase().includes(q) || c.dial.startsWith(q) || c.iso.toLowerCase() === q);
 
-  const pick = (c) => {
-    onChange({ countryIso: c.iso, number: number.slice(0, Math.max(15 - c.dial.length, 4)) });
-    setOpen(false);
-    setQuery("");
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    if (!next) setQuery("");
+  };
+  const pick = (nextCountry: typeof country) => {
+    onChange({ countryIso: nextCountry.iso, number });
+    focusNumberOnClose.current = true;
+    changeOpen(false);
   };
 
   return (
-    <div className="fc-group" ref={ref}>
+    <div className="fc-group min-w-0">
       {label && <label htmlFor={id} className="fc-label">{label}{required && <span className="req">*</span>}</label>}
-      <div className="flex gap-[8px] relative" >
-        <Button variant="ghost"
-          type="button"
-          className={cn("fc-input", "w-[auto] min-w-[112px] flex items-center gap-[8px] cursor-pointer p-[12px_12px_12px_12px] shrink-[0]")}
-          onClick={() => setOpen((o) => !o)}
-          aria-label={`${label || "Phone"} country code`}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          style={{...(open ? { borderColor: "var(--primary)", boxShadow: "0 0 0 3px var(--primary-ghost)", background: "var(--card)" } : {})}}
-        >
-          <Flag iso={country.iso} />
-          <span className="font-semibold" >+{country.dial}</span>
-          <ChevronDown size={15} className="ml-[auto] text-[var(--text-muted)]"  />
-        </Button>
-
-        <Input
-          id={id}
-          aria-invalid={!!error}
-          aria-describedby={error || hint ? `${id}-help` : undefined}
-          className={cn("fc-input", "min-w-[0px]")}
-          type="tel"
-          inputMode="numeric"
-          autoComplete="tel-national"
-          value={number}
-          placeholder={placeholder}
-          maxLength={maxDigits}
-          onChange={(e) => onChange({ countryIso, number: e.target.value.replace(/\D/g, "").slice(0, maxDigits) })}
-          onKeyDown={(e) => {
-            // block letters / symbols while typing; keep navigation, editing and shortcuts working
-            if (e.key.length === 1 && !/\d/.test(e.key) && !e.ctrlKey && !e.metaKey) e.preventDefault();
-          }}
-          onPaste={(e) => {
-            e.preventDefault();
-            const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, maxDigits);
-            onChange({ countryIso, number: digits });
-          }}
-          style={{flex: 1}}
-        />
-
-        {open && (
-          <div role="listbox" className="absolute top-[calc(100%_+_6px)] left-[0px] bg-card z-[600] overflow-hidden" style={{width: "min(340px, 100%)", border: "1px solid var(--border)", borderRadius: "var(--radius)", boxShadow: "var(--shadow-lg)"}}>
-            <div className="p-[8px] relative" style={{borderBottom: "1px solid var(--border)"}}>
-              <Search size={14} className="absolute left-[18px] top-[19px] text-[var(--text-muted)]"  />
-              <Input
-                autoFocus
-                className={cn("fc-input", "pl-[32px]")}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
-                placeholder="Search country or code"
-                
-              />
-            </div>
-            <div className="max-h-[250px] overflow-y-auto" >
-              {list.length === 0 && <div className="p-[12px_16px] text-[13px] text-[var(--text-muted)]" >No country found</div>}
-              {list.map((c) => (
-                <div
-                  key={c.iso}
-                  role="option"
-                  tabIndex={0}
-                  onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(c); } }}
-                  aria-selected={c.iso === country.iso}
-                  onClick={() => pick(c)}
-                  className="flex items-center gap-[12px] p-[8px_16px] cursor-pointer text-[14px]" style={{background: c.iso === country.iso ? "var(--primary-ghost)" : "transparent"}}
-                  onMouseEnter={(e) => { if (c.iso !== country.iso) e.currentTarget.style.background = "var(--bg)"; }}
-                  onMouseLeave={(e) => { if (c.iso !== country.iso) e.currentTarget.style.background = "transparent"; }}
-                >
-                  <Flag iso={c.iso} />
-                  <span className="text-[var(--text-primary)]" style={{flex: 1}}>{c.name}</span>
-                  <span className="text-[var(--text-secondary)] font-semibold" >+{c.dial}</span>
-                </div>
-              ))}
-            </div>
+      <Popover open={open} onOpenChange={changeOpen}>
+        <PopoverAnchor asChild>
+          <div className="phone-field-controls">
+            <PopoverTrigger asChild>
+              <Button
+                variant="ghost"
+                type="button"
+                className="fc-input phone-field-country gap-1.5"
+                aria-label={`${label || "Phone"} country code`}
+                aria-description={`${country.name} +${country.dial}`}
+              >
+                <Flag iso={country.iso} />
+                <span className="font-semibold">+{country.dial}</span>
+                <ChevronDown size={15} aria-hidden="true" className="text-muted-foreground" />
+              </Button>
+            </PopoverTrigger>
+            <Input
+              ref={numberInput}
+              id={id}
+              aria-required={required}
+              aria-invalid={!!error}
+              aria-describedby={error || hint ? `${id}-help` : undefined}
+              className="fc-input min-w-0"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              value={number}
+              placeholder="Enter number"
+              onChange={(event) => onChange(parsePhone(event.target.value, countryIso))}
+              onPaste={(event) => {
+                const text = event.clipboardData.getData("text").trim();
+                if (!text.startsWith("+")) return;
+                event.preventDefault();
+                onChange(parsePhone(text, countryIso));
+              }}
+            />
           </div>
-        )}
-      </div>
+        </PopoverAnchor>
+        <PopoverContent
+          align="start"
+          collisionPadding={12}
+          className="z-[600] w-[340px] max-w-[calc(100dvw-24px)] max-h-[var(--radix-popover-content-available-height)] gap-0 overflow-hidden p-0"
+          aria-label={`Select ${label?.toLowerCase() || "phone"} country code`}
+          onCloseAutoFocus={(event) => {
+            if (!focusNumberOnClose.current) return;
+            event.preventDefault();
+            focusNumberOnClose.current = false;
+            numberInput.current?.focus();
+          }}
+        >
+          <div className="phone-field-search relative shrink-0 border-b border-border p-2">
+            <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-[18px] top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="fc-input"
+              aria-label="Search country or code"
+              autoComplete="off"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search country or code"
+            />
+          </div>
+          <div role="listbox" aria-label="Countries" className="min-h-0 max-h-[250px] overflow-y-auto">
+            {!list.length && <div role="status" className="px-3 py-2 text-muted-foreground">No country found</div>}
+            {list.map((option) => (
+              <button
+                key={option.iso}
+                type="button"
+                role="option"
+                aria-selected={option.iso === country.iso}
+                onClick={() => pick(option)}
+                className={cn("flex min-h-10 w-full items-center gap-3 px-3 py-2 text-left hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", option.iso === country.iso && "bg-[var(--primary-ghost)]")}
+              >
+                <Flag iso={option.iso} />
+                <span className="flex-1">{option.name}</span>
+                <span className="font-semibold tabular-nums text-muted-foreground">+{option.dial}</span>
+              </button>
+            ))}
+          </div>
+        </PopoverContent>
+      </Popover>
       {error && <div id={`${id}-help`} className="fc-error">{error}</div>}
       {hint && !error && <div id={`${id}-help`} className="fc-hint">{hint}</div>}
     </div>
