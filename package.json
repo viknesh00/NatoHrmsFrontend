@@ -33,7 +33,7 @@
     "meshline": "^3.3.1",
     "radix-ui": "latest",
     "react": "19.3.1",
-    "react-chartjs-2": "^5.3.1",
+    "react-chartjs-2": "^6.0.0",
     "react-day-picker": "^10.0.2",
     "react-dom": "19.3.1",
     "react-router-dom": "latest",
