@@ -109,7 +109,12 @@ export default function EmployeeDetailsForm() {
   const [passportCopy, setPassportCopy] = useState(null);
   const [passportPhoto, setPassportPhoto] = useState(null);
   const [passportDocument, setPassportDocument] = useState(null);
-  const [employeeCertifications, setEmployeeCertifications] = useState([{ name: "", link: "", expiryDate: "" }]);
+  const [employeeCertifications, setEmployeeCertifications] = useState<Array<{
+    name: string;
+    link: string;
+    expiryDate: string;
+    file?: File | null;
+  }>>([{ name: "", link: "", expiryDate: "" }]);
   const [certificates, setCertificates] = useState([]);
   const [consent, setConsent] = useState(false);
 
