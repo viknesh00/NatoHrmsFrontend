@@ -4,7 +4,7 @@ import { Button } from "./ui/button";
 // Dashed drag & drop box for several files at once (e.g. certificates) with a list of the chosen files
 import { Upload, X, FileText, Image as ImageIcon } from "lucide-react";
 
-export default function MultiFileUploadBox({ id, label, hint, accept, files, max, maxTotalMb, error, onAdd, onRemove }: Record<string, any>) {
+export default function MultiFileUploadBox({ id, label, hint, accept, files, max, maxTotalMb, countLabel, error, onAdd, onRemove }: Record<string, any>) {
   const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
   const full = files.length >= max || (maxTotalMb && totalBytes >= maxTotalMb * 1024 * 1024);
 
@@ -17,7 +17,7 @@ export default function MultiFileUploadBox({ id, label, hint, accept, files, max
     <div className="fc-group">
       <label htmlFor={id} className="fc-label">
         {label}
-        <span className="ml-[8px] font-medium text-[12px] text-[var(--text-muted)]" >{files.length} / {max} files{maxTotalMb ? ` · ${(totalBytes / 1024 / 1024).toFixed(2)} / ${maxTotalMb} MB` : ""}</span>
+        <span className="ml-[8px] font-medium text-[12px] text-[var(--text-muted)]" >{countLabel || `${files.length} / ${max} files${maxTotalMb ? ` · ${(totalBytes / 1024 / 1024).toFixed(2)} / ${maxTotalMb} MB` : ""}`}</span>
       </label>
       <div
         className="p-[20px_16px] text-center" style={{border: `2px dashed ${error ? "var(--coral)" : files.length ? "var(--teal)" : "var(--border)"}`, borderRadius: "var(--radius)", background: files.length ? "var(--teal-ghost)" : "var(--bg)", cursor: full ? "not-allowed" : "pointer", opacity: full ? 0.7 : 1, transition: "all 0.2s"}}

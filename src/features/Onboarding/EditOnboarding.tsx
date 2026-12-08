@@ -55,7 +55,7 @@ export default function EditOnboarding() {
   const [newPassportDocument, setNewPassportDocument] = useState(null);
   const [employeeCertifications, setEmployeeCertifications] = useState([]);
   const [certificates, setCertificates] = useState([]);          // already stored
-  const [removedCertIds] = useState([]);        // stored ones marked for deletion (applied on save)
+  const [removedCertIds, setRemovedCertIds] = useState([]);        // stored ones marked for deletion (applied on save)
   const [newCertificates, setNewCertificates] = useState([]);      // files added in this session (uploaded on save)
   const [errors, setErrors] = useState<Record<string, any>>({});
 
@@ -208,8 +208,7 @@ export default function EditOnboarding() {
     if (!v("passportExpiryDate")) e.passportExpiryDate = "Passport expiry date is required";
     else if (v("passportIssueDate") && v("passportExpiryDate") <= v("passportIssueDate")) e.passportExpiryDate = "Passport expiry must be after issue date";
     employeeCertifications.forEach((cert, index) => {
-      if (!cert.name.trim()) e[`certificationName${index}`] = "Certification name is required";
-      if (!cert.expiryDate) e[`certificationExpiry${index}`] = "Certification expiry date is required";
+      if (!cert.name?.trim() && !cert.expiryDate && !cert.link?.trim() && !cert.file) return;
       if (cert.link && !/^https?:\/\//i.test(cert.link.trim())) e[`certificationLink${index}`] = "Enter a valid HTTP or HTTPS URL";
     });
     const salCodesError = getSalCodesError(v("salCode"));
@@ -237,10 +236,11 @@ export default function EditOnboarding() {
     if (newCopy) fd.append("passportCopy", newCopy);
     if (newPhoto) fd.append("passportPhoto", newPhoto);
     if (newPassportDocument) fd.append("passportDocument", newPassportDocument);
-    employeeCertifications.forEach((cert, index) => {
-      fd.append(`employeeCertifications[${index}].Name`, cert.name.trim());
+    employeeCertifications.filter((cert) => cert.name?.trim() || cert.expiryDate || cert.link?.trim() || cert.file).forEach((cert, index) => {
+      fd.append(`employeeCertifications[${index}].Name`, (cert.name || "").trim());
       fd.append(`employeeCertifications[${index}].Link`, (cert.link || "").trim());
       fd.append(`employeeCertifications[${index}].ExpiryDate`, isoToDmy(cert.expiryDate));
+      if (cert.file) fd.append("certificates", cert.file);
     });
     newCertificates.forEach((f) => fd.append("certificates", f));
     removedCertIds.forEach((cid) => fd.append("removeCertificateIds", cid));
@@ -259,14 +259,14 @@ export default function EditOnboarding() {
   if (!form) return <LoadingMask loading={loading} />;
 
   const fileRow = (label, icon, name, type) => (
-    <div className="flex items-center gap-[12px] p-[12px_16px] bg-[var(--bg)] mb-[12px] flex-wrap" style={{border: "1px solid var(--border)", borderRadius: "var(--radius)"}}>
+    <div className="flex items-center gap-[12px] p-[12px_16px] bg-[var(--bg)] mb-[12px] flex-wrap" style={{ border: "1px solid var(--border)", borderRadius: "var(--radius)" }}>
       {icon}
-      <div className="min-w-[160px]" style={{flex: 1}}>
+      <div className="min-w-[160px]" style={{ flex: 1 }}>
         <div className="text-[14px] font-semibold text-[var(--text-primary)]" >{label}</div>
-        <div className="text-[12px] text-[var(--text-muted)]" style={{wordBreak: "break-all"}}>{name || "N/A"}</div>
+        <div className="text-[12px] text-[var(--text-muted)]" style={{ wordBreak: "break-all" }}>{name || "N/A"}</div>
       </div>
-      <Button variant="outline" type="button" className={cn("btn btn-outline", "p-[8px_12px]")}  onClick={() => viewFile(type)}><Eye size={14} /> View</Button>
-      <Button variant="outline" type="button" className={cn("btn btn-outline", "p-[8px_12px]")}  onClick={() => downloadFile(type, name)}><Download size={14} /> Download</Button>
+      <Button variant="outline" type="button" className={cn("btn btn-outline", "p-[8px_12px]")} onClick={() => viewFile(type)}><Eye size={14} /> View</Button>
+      <Button variant="outline" type="button" className={cn("btn btn-outline", "p-[8px_12px]")} onClick={() => downloadFile(type, name)}><Download size={14} /> Download</Button>
     </div>
   );
 
@@ -288,68 +288,68 @@ export default function EditOnboarding() {
 
       <div className="max-w-[900px] m-[0_auto]" >
         {!canEdit && (
-          <div className="mb-[16px] p-[12px_16px] bg-warning-subtle text-warning text-[13px] font-semibold" style={{borderRadius: "var(--radius)"}}>
+          <div className="mb-[16px] p-[12px_16px] bg-warning-subtle text-warning text-[13px] font-semibold" style={{ borderRadius: "var(--radius)" }}>
             You have view-only access. Contact an Admin or Manager to change these details.
           </div>
         )}
-        <fieldset disabled={!canEdit} className="p-[0px] m-[0px] min-w-[0px]" style={{border: 0}}>
-        <Group title="About you">
-          <div className="fc-row fc-row-2">
-            <FormInput label="First name" required value={form.firstName} onChange={set("firstName")} error={errors.firstName} maxLength={100} />
-            <FormInput label="Last name" required value={form.lastName} onChange={set("lastName")} error={errors.lastName} maxLength={100} />
-            <FormDate label="Date of birth" required value={form.dateOfBirth} onChange={set("dateOfBirth")} error={errors.dateOfBirth} max={todayIso()} />
-            <FormInput label="Place of birth" required value={form.placeOfBirth} onChange={set("placeOfBirth")} error={errors.placeOfBirth} maxLength={150} />
-          </div>
-        </Group>
-
-        <Group title="Passport and site">
-          <div className="fc-row fc-row-2">
-            <FormInput label="Passport number" required value={form.passportNo} onChange={set("passportNo")} error={errors.passportNo} maxLength={20} />
-            <FormDate label="Passport issue date" required value={form.passportIssueDate} max={todayIso()} onChange={set("passportIssueDate")} error={errors.passportIssueDate} />
-            <FormDate label="Passport expiry date" required value={form.passportExpiryDate} min={form.passportIssueDate || undefined} onChange={set("passportExpiryDate")} error={errors.passportExpiryDate} />
-            <SalCodeField value={form.salCode} onChange={set("salCode")} error={errors.salCode} />
-            <FormSelect label="Status" required options={STATUS_OPTIONS} value={form.employeeStatus} onChange={set("employeeStatus")} error={errors.employeeStatus} />
-            <div><div className="fc-label">Passport status</div><span className={`badge ${!record.passportStatus ? "badge-gray" : record.passportStatus === "Expired" ? "badge-red" : record.passportStatus === "Expiring Soon" ? "badge-yellow" : "badge-green"}`}>{record.passportStatus || "Not set"}</span></div>
-          </div>
-        </Group>
-
-        <Group title="Right to work">
-          <div className="fc-row fc-row-2">
-            <FormInput label="Visa / work permit type" value={form.visaType} onChange={set("visaType")} error={errors.visaType} maxLength={100} />
-            <FormDate label="Work visa expiry date" value={form.workVisaExpiryDate} onChange={set("workVisaExpiryDate")} error={errors.workVisaExpiryDate} />
-            <FormSelect label="Valid Siemens ID card?" required options={[{ label: "Select", value: "" }, ...SIEMENS_OPTIONS]} value={form.hasSiemensIdCard}
-              onChange={(e) => { set("hasSiemensIdCard")(e); if (e.target.value !== "Yes") setForm((p) => ({ ...p, siemensIdReceivedMonth: "" })); }} error={errors.hasSiemensIdCard} />
-            {form.hasSiemensIdCard === "Yes" && (
-              <FormMonth label="Siemens ID received month" required max={todayIso().slice(0, 7)} value={form.siemensIdReceivedMonth} onChange={set("siemensIdReceivedMonth")} error={errors.siemensIdReceivedMonth} />
-            )}
-          </div>
-        </Group>
-
-        <Group title="Contact">
-          <div className="fc-row fc-row-2">
-            <PhoneField label="Mobile number" required countryIso={phone.countryIso} number={phone.number}
-              onChange={(v) => { setPhone(v); clearError("mobileNumber"); }} error={errors.mobileNumber} />
-            <FormInput label="N-Cons email ID" type="email" value={form.nConsEmail} onChange={set("nConsEmail")} error={errors.nConsEmail} maxLength={150} />
-            <FormSelect label="N-Cons email status" options={[{ label: "Select status", value: "" }, ...EMAIL_STATUS_OPTIONS]} value={form.nConsEmailStatus} onChange={set("nConsEmailStatus")} error={errors.nConsEmailStatus} />
-            <div>
-            <PhoneField label="WhatsApp number" countryIso={whatsapp.countryIso} number={whatsapp.number}
-              onChange={(v) => { setSameAsMobile(false); setWhatsapp(v); clearError("whatsAppNumber"); }} error={errors.whatsAppNumber} />
-            <label className="flex items-center gap-[8px] mt-[8px] text-[13px] text-[var(--text-secondary)] cursor-pointer" >
-              <Checkbox  checked={sameAsMobile} onCheckedChange={checked => ((e) => setSameAsMobile(e.target.checked))({ target: { checked: checked === true } })} className="cursor-pointer"  />
-              Same as mobile number
-            </label>
+        <fieldset disabled={!canEdit} className="p-[0px] m-[0px] min-w-[0px]" style={{ border: 0 }}>
+          <Group title="About you">
+            <div className="fc-row fc-row-2">
+              <FormInput label="First name" required value={form.firstName} onChange={set("firstName")} error={errors.firstName} maxLength={100} />
+              <FormInput label="Last name" required value={form.lastName} onChange={set("lastName")} error={errors.lastName} maxLength={100} />
+              <FormDate label="Date of birth" required value={form.dateOfBirth} onChange={set("dateOfBirth")} error={errors.dateOfBirth} max={todayIso()} />
+              <FormInput label="Place of birth" required value={form.placeOfBirth} onChange={set("placeOfBirth")} error={errors.placeOfBirth} maxLength={150} />
             </div>
-            <FormInput label="Personal email ID" required type="email" value={form.personalEmail} onChange={set("personalEmail")} error={errors.personalEmail} maxLength={150} />
-          </div>
-        </Group>
+          </Group>
 
-        <Group title="Where you are now">
-          <div className="fc-row fc-row-2">
-            <FormInput label="City" required value={form.city} onChange={set("city")} error={errors.city} maxLength={100} />
-            <FormInput label="Country" required value={form.country} onChange={set("country")} error={errors.country} maxLength={100} />
-          </div>
-          <FormTextarea label="Current address" required value={form.currentAddress} onChange={set("currentAddress")} error={errors.currentAddress} rows={3} maxLength={500} />
-        </Group>
+          <Group title="Passport and site">
+            <div className="fc-row fc-row-2">
+              <FormInput label="Passport number" required value={form.passportNo} onChange={set("passportNo")} error={errors.passportNo} maxLength={20} />
+              <FormDate label="Passport issue date" required value={form.passportIssueDate} max={todayIso()} onChange={set("passportIssueDate")} error={errors.passportIssueDate} />
+              <FormDate label="Passport expiry date" required value={form.passportExpiryDate} min={form.passportIssueDate || undefined} onChange={set("passportExpiryDate")} error={errors.passportExpiryDate} />
+              <SalCodeField value={form.salCode} onChange={set("salCode")} error={errors.salCode} />
+              <FormSelect label="Status" required options={STATUS_OPTIONS} value={form.employeeStatus} onChange={set("employeeStatus")} error={errors.employeeStatus} />
+              <div><div className="fc-label">Passport status</div><span className={`badge ${!record.passportStatus ? "badge-gray" : record.passportStatus === "Expired" ? "badge-red" : record.passportStatus === "Expiring Soon" ? "badge-yellow" : "badge-green"}`}>{record.passportStatus || "Not set"}</span></div>
+            </div>
+          </Group>
+
+          <Group title="Right to work">
+            <div className="fc-row fc-row-2">
+              <FormInput label="Visa / work permit type" value={form.visaType} onChange={set("visaType")} error={errors.visaType} maxLength={100} />
+              <FormDate label="Work visa expiry date" value={form.workVisaExpiryDate} onChange={set("workVisaExpiryDate")} error={errors.workVisaExpiryDate} />
+              <FormSelect label="Valid Siemens ID card?" required options={[{ label: "Select", value: "" }, ...SIEMENS_OPTIONS]} value={form.hasSiemensIdCard}
+                onChange={(e) => { set("hasSiemensIdCard")(e); if (e.target.value !== "Yes") setForm((p) => ({ ...p, siemensIdReceivedMonth: "" })); }} error={errors.hasSiemensIdCard} />
+              {form.hasSiemensIdCard === "Yes" && (
+                <FormMonth label="Siemens ID received month" required max={todayIso().slice(0, 7)} value={form.siemensIdReceivedMonth} onChange={set("siemensIdReceivedMonth")} error={errors.siemensIdReceivedMonth} />
+              )}
+            </div>
+          </Group>
+
+          <Group title="Contact">
+            <div className="fc-row fc-row-2">
+              <PhoneField label="Mobile number" required countryIso={phone.countryIso} number={phone.number}
+                onChange={(v) => { setPhone(v); clearError("mobileNumber"); }} error={errors.mobileNumber} />
+              <FormInput label="N-Cons email ID" type="email" value={form.nConsEmail} onChange={set("nConsEmail")} error={errors.nConsEmail} maxLength={150} />
+              <FormSelect label="N-Cons email status" options={[{ label: "Select status", value: "" }, ...EMAIL_STATUS_OPTIONS]} value={form.nConsEmailStatus} onChange={set("nConsEmailStatus")} error={errors.nConsEmailStatus} />
+              <div>
+                <PhoneField label="WhatsApp number" countryIso={whatsapp.countryIso} number={whatsapp.number}
+                  onChange={(v) => { setSameAsMobile(false); setWhatsapp(v); clearError("whatsAppNumber"); }} error={errors.whatsAppNumber} />
+                <label className="flex items-center gap-[8px] mt-[8px] text-[13px] text-[var(--text-secondary)] cursor-pointer" >
+                  <Checkbox checked={sameAsMobile} onCheckedChange={checked => ((e) => setSameAsMobile(e.target.checked))({ target: { checked: checked === true } })} className="cursor-pointer" />
+                  Same as mobile number
+                </label>
+              </div>
+              <FormInput label="Personal email ID" required type="email" value={form.personalEmail} onChange={set("personalEmail")} error={errors.personalEmail} maxLength={150} />
+            </div>
+          </Group>
+
+          <Group title="Where you are now">
+            <div className="fc-row fc-row-2">
+              <FormInput label="City" required value={form.city} onChange={set("city")} error={errors.city} maxLength={100} />
+              <FormInput label="Country" required value={form.country} onChange={set("country")} error={errors.country} maxLength={100} />
+            </div>
+            <FormTextarea label="Current address" required value={form.currentAddress} onChange={set("currentAddress")} error={errors.currentAddress} rows={3} maxLength={500} />
+          </Group>
 
         </fieldset>
 
@@ -358,21 +358,22 @@ export default function EditOnboarding() {
           {fileRow("Passport-size photo", <ImageIcon size={20} color="var(--primary)" />, record.passportPhotoFileName, "PassportPhoto")}
           {record.passportDocumentFileName && <div className="text-[13px] text-[var(--text-secondary)] mb-[12px]">Passport document: {record.passportDocumentFileName} <button type="button" className="btn btn-outline" onClick={async () => { const res = await getRequest(`EmployeeOnboarding/PassportDocument/${id}`, null, true); window.open(URL.createObjectURL(new Blob([res.data], { type: String(res.headers["content-type"] || "application/octet-stream") })), "_blank"); }}>View</button></div>}
           {canEdit && <>
-          <div className="text-[13px] text-[var(--text-muted)] m-[16px_0]" >To replace a document, upload a new file below. Leave empty to keep the current one.</div>
-          <FileUploadBox id="edit-copy" label="Replace passport copy" hint="JPG, PNG or PDF · max 5 MB" accept=".jpg,.jpeg,.png,.pdf" file={newCopy}
-            error={errors.passportCopy} icon={<FileText />} onSelect={pickFile("passportCopy", "Passport Copy", setNewCopy)} onRemove={() => setNewCopy(null)} optional />
-          <FileUploadBox id="edit-photo" label="Replace passport-size photo" hint="JPG, PNG or PDF · max 5 MB" accept=".jpg,.jpeg,.png,.pdf" file={newPhoto}
-            error={errors.passportPhoto} icon={<ImageIcon />} onSelect={pickFile("passportPhoto", "Passport-size Photo", setNewPhoto)} onRemove={() => setNewPhoto(null)} optional />
-          <FileUploadBox id="edit-passport-document" label="Passport document" hint="JPG, PNG or PDF · max 5 MB" accept=".jpg,.jpeg,.png,.pdf" file={newPassportDocument}
-            error={errors.passportDocument} icon={<FileText />} onSelect={pickFile("passportDocument", "Passport document", setNewPassportDocument)} onRemove={() => setNewPassportDocument(null)} optional />
+            <div className="text-[13px] text-[var(--text-muted)] m-[16px_0]" >To replace a document, upload a new file below. Leave empty to keep the current one.</div>
+            <FileUploadBox id="edit-copy" label="Replace passport copy" hint="JPG, PNG or PDF · max 5 MB" accept=".jpg,.jpeg,.png,.pdf" file={newCopy}
+              error={errors.passportCopy} icon={<FileText />} onSelect={pickFile("passportCopy", "Passport Copy", setNewCopy)} onRemove={() => setNewCopy(null)} optional />
+            <FileUploadBox id="edit-photo" label="Replace passport-size photo" hint="JPG, PNG or PDF · max 5 MB" accept=".jpg,.jpeg,.png,.pdf" file={newPhoto}
+              error={errors.passportPhoto} icon={<ImageIcon />} onSelect={pickFile("passportPhoto", "Passport-size Photo", setNewPhoto)} onRemove={() => setNewPhoto(null)} optional />
+            <FileUploadBox id="edit-passport-document" label="Passport document" hint="JPG, PNG or PDF · max 5 MB" accept=".jpg,.jpeg,.png,.pdf" file={newPassportDocument}
+              error={errors.passportDocument} icon={<FileText />} onSelect={pickFile("passportDocument", "Passport document", setNewPassportDocument)} onRemove={() => setNewPassportDocument(null)} optional />
           </>}
         </Group>
 
         <fieldset disabled={!canEdit} className="p-[0px] m-[0px] min-w-[0px]" style={{ border: 0 }}><Group title="Employee certifications">
           {employeeCertifications.map((cert, index) => <div key={cert.certificationId || index} className="fc-row fc-row-2" style={{ borderBottom: "1px solid var(--border)", paddingBottom: 12, marginBottom: 12 }}>
-            <FormInput label="Certification name" required value={cert.name || ""} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, name: e.target.value } : x))} error={errors[`certificationName${index}`]} maxLength={150} />
-            <FormDate label="Certification expiry date" required value={cert.expiryDate || ""} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, expiryDate: e.target.value } : x))} error={errors[`certificationExpiry${index}`]} />
+            <FormInput label="Certification name" value={cert.name || ""} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, name: e.target.value } : x))} error={errors[`certificationName${index}`]} maxLength={150} />
+            <FormDate label="Certification expiry date" value={cert.expiryDate || ""} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, expiryDate: e.target.value } : x))} error={errors[`certificationExpiry${index}`]} />
             <FormInput label="Certification link" type="url" value={cert.link || ""} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, link: e.target.value } : x))} error={errors[`certificationLink${index}`]} hint="Optional · https://…" maxLength={2048} />
+            <FileUploadBox id={`edit-certification-file-${index}`} label="Certification file" hint="Optional · JPG, PNG or PDF · max 5 MB" accept=".jpg,.jpeg,.png,.pdf" file={cert.file || null} optional icon={<FileText />} onSelect={pickFile(`certificationFile${index}`, "Certification file", (file) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, file } : x)))} onRemove={() => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, file: null } : x))} error={errors[`certificationFile${index}`]} />
             {cert.link && <a className="text-sm text-primary underline" href={cert.link} target="_blank" rel="noreferrer">Open certification link</a>}
             <div className="flex items-end gap-2 pb-1">
               {index === employeeCertifications.length - 1 && <Button type="button" variant="outline" className="btn btn-outline" onClick={() => setEmployeeCertifications((items) => [...items, { name: "", link: "", expiryDate: "" }])}><Plus size={14} /> Add</Button>}
@@ -389,37 +390,39 @@ export default function EditOnboarding() {
           ) : certificates.map((c) => {
             const removed = removedCertIds.includes(c.certificateId);
             return (
-              <div key={c.certificateId} className="flex items-center gap-[12px] p-[12px_16px] bg-[var(--bg)] mb-[12px] flex-wrap" style={{border: `1px solid ${removed ? "var(--coral)" : "var(--border)"}`, borderRadius: "var(--radius)", opacity: removed ? 0.6 : 1}}>
+              <div key={c.certificateId} className="flex items-center gap-[12px] p-[12px_16px] bg-[var(--bg)] mb-[12px] flex-wrap" style={{ border: `1px solid ${removed ? "var(--coral)" : "var(--border)"}`, borderRadius: "var(--radius)", opacity: removed ? 0.6 : 1 }}>
                 <FileText size={20} color="var(--primary)" />
-                <div className="min-w-[160px]" style={{flex: 1}}>
-                  <div className="text-[14px] font-semibold text-[var(--text-primary)]" style={{wordBreak: "break-all", textDecoration: removed ? "line-through" : "none"}}>{c.fileName}</div>
-                  <div className="text-[12px]" style={{color: removed ? "var(--coral)" : "var(--text-muted)"}}>
+                <div className="min-w-[160px]" style={{ flex: 1 }}>
+                  <div className="text-[14px] font-semibold text-[var(--text-primary)]" style={{ wordBreak: "break-all", textDecoration: removed ? "line-through" : "none" }}>{c.fileName}</div>
+                  <div className="text-[12px]" style={{ color: removed ? "var(--coral)" : "var(--text-muted)" }}>
                     {removed ? "Will be deleted when you save" : `${(c.fileSize / 1024 / 1024).toFixed(2)} MB`}
                   </div>
                 </div>
-                {!removed && <Button variant="outline" type="button" className={cn("btn btn-outline", "p-[8px_12px]")}  onClick={() => viewCertificate(c)}><Eye size={14} /> View</Button>}
-                {!removed && <Button variant="outline" type="button" className={cn("btn btn-outline", "p-[8px_12px]")}  onClick={() => downloadCertificate(c)}><Download size={14} /> Download</Button>}
+                {!removed && <Button variant="outline" type="button" className={cn("btn btn-outline", "p-[8px_12px]")} onClick={() => viewCertificate(c)}><Eye size={14} /> View</Button>}
+                {!removed && <Button variant="outline" type="button" className={cn("btn btn-outline", "p-[8px_12px]")} onClick={() => downloadCertificate(c)}><Download size={14} /> Download</Button>}
+                <Button variant="outline" type="button" className={cn("btn btn-outline", "p-[8px_12px]", removed && "text-[var(--primary)]")} onClick={() => setRemovedCertIds((ids) => removed ? ids.filter((cid) => cid !== c.certificateId) : [...ids, c.certificateId])}>{removed ? "Undo remove" : <><Trash2 size={14} /> Remove</>}</Button>
               </div>
             );
           })}
 
-          {canEdit && <MultiFileUploadBox
+          {/* {canEdit && <MultiFileUploadBox
             id="edit-certificates"
             label="Add certificates"
-            hint={`JPG, PNG or PDF · ${slotsLeft} more file${slotsLeft === 1 ? "" : "s"} and ${mbLeft.toFixed(2)} MB left (max ${MAX_CERTIFICATES} files, ${MAX_CERTIFICATES_TOTAL_MB} MB in total)`}
+            hint={`New uploads only · ${slotsLeft} slot${slotsLeft === 1 ? "" : "s"} available after existing certificates · ${mbLeft.toFixed(2)} MB remaining (max ${MAX_CERTIFICATES} files, ${MAX_CERTIFICATES_TOTAL_MB} MB total) · JPG, PNG or PDF`}
             accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
             files={newCertificates}
             max={slotsLeft}
             maxTotalMb={Number(mbLeft.toFixed(2))}
+            countLabel={`New files selected: ${newCertificates.length} · ${slotsLeft} upload slot${slotsLeft === 1 ? "" : "s"} available`}
             error={errors.certificates}
             onAdd={addCertificates}
             onRemove={(idx) => { setNewCertificates((prev) => prev.filter((_, k) => k !== idx)); clearError("certificates"); }}
-          />}
+          />} */}
         </Group>
 
         <div className="flex justify-end gap-[12px] mb-[32px]" >
-          <Button variant="outline" type="button" className={cn("btn btn-outline", "min-w-[120px] h-[42px] justify-center")}  onClick={() => navigate("/onboarding")}>{canEdit ? "Cancel" : "Back"}</Button>
-          {canEdit && <Button variant="default" type="button" className={cn("btn btn-primary", "min-w-[150px] h-[42px] justify-center")}  onClick={handleSave} disabled={loading}><Save size={15} /> Save changes</Button>}
+          <Button variant="outline" type="button" className={cn("btn btn-outline", "min-w-[120px] h-[42px] justify-center")} onClick={() => navigate("/onboarding")}>{canEdit ? "Cancel" : "Back"}</Button>
+          {canEdit && <Button variant="default" type="button" className={cn("btn btn-primary", "min-w-[150px] h-[42px] justify-center")} onClick={handleSave} disabled={loading}><Save size={15} /> Save changes</Button>}
         </div>
       </div>
     </div>

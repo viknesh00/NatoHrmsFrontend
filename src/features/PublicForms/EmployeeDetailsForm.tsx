@@ -114,7 +114,7 @@ export default function EmployeeDetailsForm() {
     link: string;
     expiryDate: string;
     file?: File | null;
-  }>>([{ name: "", link: "", expiryDate: "" }]);
+  }>>([]);
   const [certificates, setCertificates] = useState([]);
   const [consent, setConsent] = useState(false);
 
@@ -187,10 +187,9 @@ export default function EmployeeDetailsForm() {
     if (!v("passportExpiryDate")) e.passportExpiryDate = "Passport expiry date is required";
     else if (v("passportIssueDate") && v("passportExpiryDate") <= v("passportIssueDate")) e.passportExpiryDate = "Passport expiry date must be after issue date";
     employeeCertifications.forEach((cert, index) => {
-      if (!cert.name.trim()) e[`certificationName${index}`] = "Certification name is required";
-      if (!cert.expiryDate) e[`certificationExpiry${index}`] = "Certification expiry date is required";
+      const hasCertification = cert.name.trim() || cert.expiryDate || cert.link.trim() || cert.file;
+      if (!hasCertification) return;
       if (cert.link && !/^https?:\/\//i.test(cert.link.trim())) e[`certificationLink${index}`] = "Enter a valid HTTP or HTTPS URL";
-      if (!cert.link?.trim() && !cert.file) e[`certificationSource${index}`] = "Enter a certification link or upload a file";
     });
     const salCodesError = getSalCodesError(v("salCode"));
     if (salCodesError) e.salCode = salCodesError;
@@ -256,7 +255,7 @@ export default function EmployeeDetailsForm() {
     formData.append("passportCopy", passportCopy);
     formData.append("passportPhoto", passportPhoto);
     if (passportDocument) formData.append("passportDocument", passportDocument);
-    employeeCertifications.forEach((cert, index) => {
+    employeeCertifications.filter((cert) => cert.name.trim() || cert.expiryDate || cert.link.trim() || cert.file).forEach((cert, index) => {
       formData.append(`employeeCertifications[${index}].Name`, cert.name.trim());
       formData.append(`employeeCertifications[${index}].Link`, cert.link.trim());
       formData.append(`employeeCertifications[${index}].ExpiryDate`, isoToDmy(cert.expiryDate));
@@ -296,7 +295,7 @@ export default function EmployeeDetailsForm() {
     setPassportCopy(null);
     setPassportPhoto(null);
     setPassportDocument(null);
-    setEmployeeCertifications([{ name: "", link: "", expiryDate: "" }]);
+    setEmployeeCertifications([]);
     setCertificates([]);
     setConsent(false);
     setErrors({});
@@ -392,6 +391,7 @@ export default function EmployeeDetailsForm() {
                   {employeeCertifications.length > 1 && <Button type="button" variant="outline" className="btn btn-outline" onClick={() => setEmployeeCertifications((items) => items.filter((_, i) => i !== index))}><Trash2 size={14} /> Remove</Button>}
                 </div>
               </div>)}
+              {employeeCertifications.length === 0 && <Button type="button" variant="outline" className="btn btn-outline" onClick={() => setEmployeeCertifications([{ name: "", link: "", expiryDate: "" }])}><Plus size={14} /> Add certification</Button>}
             </Group>
 
             <Group title="Right to work">
