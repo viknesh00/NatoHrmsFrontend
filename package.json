@@ -11,7 +11,7 @@
     "@fontsource-variable/inter": "latest",
     "@huggingface/transformers": "^4.3.2",
     "@langchain/core": "latest",
-    "@paper-design/shaders-react": "0.0.82",
+    "@paper-design/shaders-react": "0.0.84",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/rapier": "^2.2.0",
