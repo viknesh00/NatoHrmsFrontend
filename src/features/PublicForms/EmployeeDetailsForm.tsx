@@ -5,7 +5,7 @@ import { useState } from "react";
 import { postPublicRequest } from "../../shared/services/Apiservice";
 import { ToastError, ToastSuccess } from "../../shared/services/ToastMsg";
 import LoadingMask from "../../shared/services/LoadingMask";
-import { FileText, Image as ImageIcon, CheckCircle2, AlertTriangle } from "lucide-react";
+import { FileText, Image as ImageIcon, CheckCircle2, AlertTriangle, Plus, Trash2 } from "lucide-react";
 import { FormInput, FormSelect, FormTextarea, FormDate, FormMonth } from "../../components/FormComponents";
 import FileUploadBox from "../../components/FileUploadBox";
 import MultiFileUploadBox from "../../components/MultiFileUploadBox";
@@ -30,7 +30,7 @@ const LOGO_URL = "https://natoboticshrms.vercel.app/assets/images/natobotics-log
 
 /* field order on the page (used to scroll to the first error) */
 const FIELD_ORDER = [
-  "firstName", "lastName", "dateOfBirth", "placeOfBirth", "mobileNumber", "passportNo", "salCode",
+  "firstName", "lastName", "dateOfBirth", "placeOfBirth", "mobileNumber", "passportNo", "passportIssueDate", "passportExpiryDate", "salCode",
   "visaType", "workVisaExpiryDate", "hasSiemensIdCard", "siemensIdReceivedMonth",
   "city", "country", "currentAddress", "nConsEmail", "nConsEmailStatus", "personalEmail", "whatsAppNumber",
   "passportCopy", "passportPhoto", "certificates", "consentGiven",
@@ -38,7 +38,7 @@ const FIELD_ORDER = [
 
 const EMPTY_FORM = {
   firstName: "", lastName: "", dateOfBirth: "", placeOfBirth: "",
-  passportNo: "", salCode: "",
+  passportNo: "", passportIssueDate: "", passportExpiryDate: "", salCode: "",
   mobileNumber: "", personalEmail: "", city: "", country: "", currentAddress: "",
   nConsEmail: "", nConsEmailStatus: "",
   visaType: "", workVisaExpiryDate: "", hasSiemensIdCard: "", siemensIdReceivedMonth: "", whatsAppNumber: "",
@@ -108,6 +108,8 @@ export default function EmployeeDetailsForm() {
   const whatsapp = sameAsMobile ? phone : whatsappOwn;
   const [passportCopy, setPassportCopy] = useState(null);
   const [passportPhoto, setPassportPhoto] = useState(null);
+  const [passportDocument, setPassportDocument] = useState(null);
+  const [employeeCertifications, setEmployeeCertifications] = useState([{ name: "", link: "", expiryDate: "" }]);
   const [certificates, setCertificates] = useState([]);
   const [consent, setConsent] = useState(false);
 
@@ -175,6 +177,16 @@ export default function EmployeeDetailsForm() {
 
     if (!v("passportNo")) e.passportNo = "Passport No. is required";
     else if (!/^[A-Za-z0-9]{6,20}$/.test(v("passportNo"))) e.passportNo = "Passport No. must be 6-20 letters or digits";
+    if (!v("passportIssueDate")) e.passportIssueDate = "Passport issue date is required";
+    else if (v("passportIssueDate") > todayIso()) e.passportIssueDate = "Passport issue date cannot be in the future";
+    if (!v("passportExpiryDate")) e.passportExpiryDate = "Passport expiry date is required";
+    else if (v("passportIssueDate") && v("passportExpiryDate") <= v("passportIssueDate")) e.passportExpiryDate = "Passport expiry date must be after issue date";
+    employeeCertifications.forEach((cert, index) => {
+      if (!cert.name.trim()) e[`certificationName${index}`] = "Certification name is required";
+      if (!cert.expiryDate) e[`certificationExpiry${index}`] = "Certification expiry date is required";
+      if (cert.link && !/^https?:\/\//i.test(cert.link.trim())) e[`certificationLink${index}`] = "Enter a valid HTTP or HTTPS URL";
+      if (!cert.link?.trim() && !cert.file) e[`certificationSource${index}`] = "Enter a certification link or upload a file";
+    });
     const salCodesError = getSalCodesError(v("salCode"));
     if (salCodesError) e.salCode = salCodesError;
 
@@ -230,15 +242,26 @@ export default function EmployeeDetailsForm() {
     Object.keys(formvalues).forEach((k) =>
       formData.append(k,
         k === "dateOfBirth" ? isoToDmy(formvalues.dateOfBirth)
-        : k === "workVisaExpiryDate" ? isoToDmy(formvalues.workVisaExpiryDate)
-        : k === "siemensIdReceivedMonth" ? (formvalues.hasSiemensIdCard === "Yes" ? ymToMy(formvalues.siemensIdReceivedMonth) : "")
-        : k === "mobileNumber" ? buildPhone(phone.countryIso, phone.number)
-        : k === "whatsAppNumber" ? buildPhone(whatsapp.countryIso, whatsapp.number)
-        : k === "salCode" ? normalizeSalCodes(formvalues.salCode)
-        : formvalues[k].trim()));
+          : ["workVisaExpiryDate", "passportIssueDate", "passportExpiryDate"].includes(k) ? isoToDmy(formvalues[k])
+            : k === "siemensIdReceivedMonth" ? (formvalues.hasSiemensIdCard === "Yes" ? ymToMy(formvalues.siemensIdReceivedMonth) : "")
+              : k === "mobileNumber" ? buildPhone(phone.countryIso, phone.number)
+                : k === "whatsAppNumber" ? buildPhone(whatsapp.countryIso, whatsapp.number)
+                  : k === "salCode" ? normalizeSalCodes(formvalues.salCode)
+                    : formvalues[k].trim()));
     formData.append("passportCopy", passportCopy);
     formData.append("passportPhoto", passportPhoto);
+    if (passportDocument) formData.append("passportDocument", passportDocument);
+    employeeCertifications.forEach((cert, index) => {
+      formData.append(`employeeCertifications[${index}].Name`, cert.name.trim());
+      formData.append(`employeeCertifications[${index}].Link`, cert.link.trim());
+      formData.append(`employeeCertifications[${index}].ExpiryDate`, isoToDmy(cert.expiryDate));
+    });
     certificates.forEach((f) => formData.append("certificates", f));
+    // The onboarding portal lists uploaded files from the top-level `certificates` collection.
+    // Include per-certification uploads there too so they appear in the portal's Certificates view.
+    employeeCertifications.forEach((cert) => {
+      if (cert.file) formData.append("certificates", cert.file);
+    });
     formData.append("consentGiven", consent ? "true" : "false");
 
     setLoading(true);
@@ -267,6 +290,8 @@ export default function EmployeeDetailsForm() {
     setSameAsMobile(false);
     setPassportCopy(null);
     setPassportPhoto(null);
+    setPassportDocument(null);
+    setEmployeeCertifications([{ name: "", link: "", expiryDate: "" }]);
     setCertificates([]);
     setConsent(false);
     setErrors({});
@@ -283,9 +308,9 @@ export default function EmployeeDetailsForm() {
 
         {/* Form header */}
         <div className={cn("gf-card", "p-[0px] overflow-hidden mb-[24px]")} >
-          <div className="h-[10px] bg-primary"  />
+          <div className="h-[10px] bg-primary" />
           <div className="p-[24px_24px_20px] text-center" >
-            <img src={LOGO_URL} alt="Natobotics" className="h-[56px] max-w-[100%] block m-[0_auto_14px]" style={{objectFit: "contain"}} />
+            <img src={LOGO_URL} alt="Natobotics" className="h-[56px] max-w-[100%] block m-[0_auto_14px]" style={{ objectFit: "contain" }} />
             <h1 className={cn("page-title", "text-[24px]")} >Employee Details Form</h1>
             <p className="text-[14px] text-[var(--text-secondary)] mt-[8px]" >
               Fill in your details as printed in your passport. <span className="text-[var(--coral)]" >* Required</span>
@@ -295,23 +320,23 @@ export default function EmployeeDetailsForm() {
 
         {submitted ? (
           <div className={cn("gf-card", "text-center p-[48px_24px]")} >
-            <div className="w-[64px] h-[64px] bg-[var(--teal-ghost)] flex items-center justify-center m-[0_auto_16px]" style={{borderRadius: "50%"}}>
+            <div className="w-[64px] h-[64px] bg-[var(--teal-ghost)] flex items-center justify-center m-[0_auto_16px]" style={{ borderRadius: "50%" }}>
               <CheckCircle2 size={34} color="var(--teal)" />
             </div>
-            <div className="text-[20px] font-semibold text-[var(--text-primary)]" style={{fontFamily: "var(--ui-font-heading)"}}>
+            <div className="text-[20px] font-semibold text-[var(--text-primary)]" style={{ fontFamily: "var(--ui-font-heading)" }}>
               Thank you! Your details have been submitted
             </div>
             <p className="text-[14px] text-[var(--text-secondary)] mt-[8px]" >
               Our HR team has received your details and documents. To make any correction after submission, please contact an authorized person.
             </p>
-            <Button variant="outline" type="button" className={cn("btn btn-outline", "mt-[20px]")}  onClick={resetForm}>Submit another response</Button>
+            <Button variant="outline" type="button" className={cn("btn btn-outline", "mt-[20px]")} onClick={resetForm}>Submit another response</Button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} noValidate>
 
             {/* Mandatory-documents warning */}
-            <div className="flex gap-[12px] items-start p-[12px_16px] bg-[var(--amber-ghost)] text-[13px] text-warning leading-[1.5] mb-[12px]" style={{borderRadius: "var(--radius)", borderLeft: "4px solid var(--amber)"}}>
-              <AlertTriangle size={17} className="shrink-[0] mt-[4px]"  />
+            <div className="flex gap-[12px] items-start p-[12px_16px] bg-[var(--amber-ghost)] text-[13px] text-warning leading-[1.5] mb-[12px]" style={{ borderRadius: "var(--radius)", borderLeft: "4px solid var(--amber)" }}>
+              <AlertTriangle size={17} className="shrink-[0] mt-[4px]" />
               <span><strong>Both files are mandatory:</strong> your submission is incomplete without the Passport Copy and the Passport-Size Photo.</span>
             </div>
 
@@ -327,8 +352,41 @@ export default function EmployeeDetailsForm() {
             <Group title="Passport and site">
               <div className="fc-row fc-row-2">
                 <Q name="passportNo"><FormInput label="Passport number" required value={formvalues.passportNo} onChange={set("passportNo")} error={errors.passportNo} hint="Letters and digits only" maxLength={20} /></Q>
+                <Q name="passportIssueDate"><FormDate label="Passport issue date" required value={formvalues.passportIssueDate} max={todayIso()} onChange={set("passportIssueDate")} error={errors.passportIssueDate} /></Q>
+                <Q name="passportExpiryDate"><FormDate label="Passport expiry date" required value={formvalues.passportExpiryDate} min={formvalues.passportIssueDate || undefined} onChange={set("passportExpiryDate")} error={errors.passportExpiryDate} /></Q>
                 <Q name="salCode"><SalCodeField value={formvalues.salCode} onChange={set("salCode")} error={errors.salCode} /></Q>
               </div>
+            </Group>
+
+            {/* <Group title="Passport document">
+              <FileUploadBox id="passport-document" label="Passport document" hint="JPG, PNG or PDF · max 5 MB" accept=".jpg,.jpeg,.png,.pdf" file={passportDocument} optional icon={<FileText />} onSelect={pickFile("passportDocument", PASSPORT_COPY_EXT, "Passport document", setPassportDocument)} onRemove={() => setPassportDocument(null)} error={errors.passportDocument} />
+            </Group> */}
+
+            <Group title="Certifications">
+              {employeeCertifications.map((cert, index) => <div key={index} className="fc-row fc-row-2" style={{ borderBottom: "1px solid var(--border)", paddingBottom: 12, marginBottom: 12 }}>
+                <FormInput label="Certification name" required value={cert.name} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, name: e.target.value } : x))} error={errors[`certificationName${index}`]} maxLength={150} />
+                <FormDate label="Certification expiry date" required value={cert.expiryDate} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, expiryDate: e.target.value } : x))} error={errors[`certificationExpiry${index}`]} />
+                <FormInput label="Certification link" type="url" value={cert.link} onChange={(e) => { setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, link: e.target.value } : x)); clearError(`certificationSource${index}`); }} error={errors[`certificationLink${index}`]} hint="Enter a link or upload a file · https://…" maxLength={2048} />
+                <FileUploadBox
+                  id={`certification-file-${index}`}
+                  label="Certification file"
+                  hint="Optional when a link is provided · JPG, PNG or PDF · max 5 MB"
+                  accept=".jpg,.jpeg,.png,.pdf"
+                  file={cert.file || null}
+                  optional
+                  icon={<FileText />}
+                  onSelect={pickFile(`certificationFile${index}`, PASSPORT_COPY_EXT, "Certification file", (file) => {
+                    setEmployeeCertifications((items) => items.map((item, i) => i === index ? { ...item, file } : item));
+                    clearError(`certificationSource${index}`);
+                  })}
+                  onRemove={() => setEmployeeCertifications((items) => items.map((item, i) => i === index ? { ...item, file: null } : item))}
+                  error={errors[`certificationFile${index}`] || errors[`certificationSource${index}`]}
+                />
+                <div className="flex justify-end gap-6 items-center" >
+                  <Button type="button" variant="outline" className="btn btn-outline" onClick={() => setEmployeeCertifications((items) => [...items, { name: "", link: "", expiryDate: "" }])}><Plus size={14} /> Add certification</Button>
+                  {employeeCertifications.length > 1 && <Button type="button" variant="outline" className="btn btn-outline" onClick={() => setEmployeeCertifications((items) => items.filter((_, i) => i !== index))}><Trash2 size={14} /> Remove</Button>}
+                </div>
+              </div>)}
             </Group>
 
             <Group title="Right to work">
@@ -351,9 +409,9 @@ export default function EmployeeDetailsForm() {
                 <Q name="nConsEmailStatus"><FormSelect label="N-Cons email status" options={withPlaceholder("Select status", EMAIL_STATUS_OPTIONS)} value={formvalues.nConsEmailStatus} onChange={set("nConsEmailStatus")} error={errors.nConsEmailStatus} /></Q>
                 <Q name="whatsAppNumber"><PhoneField label="WhatsApp number" countryIso={whatsapp.countryIso} number={whatsapp.number} onChange={(v) => { setSameAsMobile(false); setWhatsapp(v); clearError("whatsAppNumber"); }} error={errors.whatsAppNumber} hint="If applicable" />
                   <label className="flex items-center gap-[8px] mt-[8px] text-[13px] text-[var(--text-secondary)] cursor-pointer" >
-                  <Checkbox  checked={sameAsMobile} onCheckedChange={checked => ((e) => setSameAsMobile(e.target.checked))({ target: { checked: checked === true } })} className="cursor-pointer"  />
-                  Same as mobile number
-                </label></Q>
+                    <Checkbox checked={sameAsMobile} onCheckedChange={checked => ((e) => setSameAsMobile(e.target.checked))({ target: { checked: checked === true } })} className="cursor-pointer" />
+                    Same as mobile number
+                  </label></Q>
                 <Q name="personalEmail"><FormInput label="Personal email ID" required type="email" value={formvalues.personalEmail} onChange={set("personalEmail")} error={errors.personalEmail} hint="An address you check regularly" maxLength={150} /></Q>
               </div>
             </Group>
@@ -395,7 +453,7 @@ export default function EmployeeDetailsForm() {
               </Q>
             </Group>
 
-            <Group title="Certificates">
+            {/* <Group title="Certificates">
               <Q name="certificates">
                 <MultiFileUploadBox
                   id="certificates-input"
@@ -410,12 +468,12 @@ export default function EmployeeDetailsForm() {
                   onRemove={(idx) => { setCertificates((prev) => prev.filter((_, k) => k !== idx)); clearError("certificates"); }}
                 />
               </Q>
-            </Group>
+            </Group> */}
 
             <Q name="consentGiven">
               <div className="gf-card" style={{ borderColor: errors.consentGiven ? "var(--coral)" : undefined }}>
                 <label className="flex items-start gap-[12px] cursor-pointer text-[14px] leading-[1.5] text-[var(--text-primary)]" >
-                  <Checkbox  checked={consent} className="mt-[4px] cursor-pointer w-[16px] h-[16px]" 
+                  <Checkbox checked={consent} className="mt-[4px] cursor-pointer w-[16px] h-[16px]"
                     onCheckedChange={checked => ((e) => { setConsent(e.target.checked); if (e.target.checked) clearError("consentGiven"); })({ target: { checked: checked === true } })} />
                   <span>I confirm that the information and documents provided in this form are shared with my consent.<span className={cn("req", "text-[var(--coral)] ml-[4px]")} >*</span></span>
                 </label>

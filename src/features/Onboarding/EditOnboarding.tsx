@@ -3,7 +3,7 @@ import { Checkbox } from "../../components/ui/checkbox";
 import { Button } from "../../components/ui/button";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { UserCheck, FileText, Image as ImageIcon, Download, Eye, Save, X } from "lucide-react";
+import { UserCheck, FileText, Image as ImageIcon, Download, Eye, Save, X, Plus, Trash2 } from "lucide-react";
 import dayjs from "dayjs";
 import { getRequest, postRequest } from "../../shared/services/Apiservice";
 import { ToastError, ToastSuccess } from "../../shared/services/ToastMsg";
@@ -52,6 +52,8 @@ export default function EditOnboarding() {
   const whatsapp = sameAsMobile ? phone : whatsappOwn;
   const [newCopy, setNewCopy] = useState(null);
   const [newPhoto, setNewPhoto] = useState(null);
+  const [newPassportDocument, setNewPassportDocument] = useState(null);
+  const [employeeCertifications, setEmployeeCertifications] = useState([]);
   const [certificates, setCertificates] = useState([]);          // already stored
   const [removedCertIds] = useState([]);        // stored ones marked for deletion (applied on save)
   const [newCertificates, setNewCertificates] = useState([]);      // files added in this session (uploaded on save)
@@ -66,7 +68,7 @@ export default function EditOnboarding() {
         setForm({
           firstName: d.firstName || "", lastName: d.lastName || "",
           dateOfBirth: d.dateOfBirth ? d.dateOfBirth.split("T")[0] : "",
-          placeOfBirth: d.placeOfBirth || "", passportNo: d.passportNo || "", salCode: toSalCodeFieldValue(d.salCode),
+          placeOfBirth: d.placeOfBirth || "", passportNo: d.passportNo || "", passportIssueDate: d.passportIssueDate ? d.passportIssueDate.split("T")[0] : "", passportExpiryDate: d.passportExpiryDate ? d.passportExpiryDate.split("T")[0] : "", salCode: toSalCodeFieldValue(d.salCode),
           personalEmail: d.personalEmail || "", city: d.city || "", country: d.country || "",
           currentAddress: d.currentAddress || "", nConsEmail: d.nConsEmail || "", nConsEmailStatus: d.nConsEmailStatus || "",
           visaType: d.visaType || "", workVisaExpiryDate: d.workVisaExpiryDate ? d.workVisaExpiryDate.split("T")[0] : "",
@@ -89,6 +91,12 @@ export default function EditOnboarding() {
     getRequest(`EmployeeOnboarding/Certificates/${id}`)
       .then((res) => setCertificates(res.data || []))
       .catch(() => ToastError("Could not load the certificates"));
+  }, [id]);
+
+  useEffect(() => {
+    getRequest(`EmployeeOnboarding/EmployeeCertifications/${id}`)
+      .then((res) => setEmployeeCertifications((res.data || []).map((c) => ({ ...c, expiryDate: c.expiryDate?.split("T")[0] || "" }))))
+      .catch(() => setEmployeeCertifications([]));
   }, [id]);
 
   const clearError = (f) => setErrors((p) => (p[f] ? { ...p, [f]: undefined } : p));
@@ -195,6 +203,15 @@ export default function EditOnboarding() {
     }
     if (!v("passportNo")) e.passportNo = "Passport No. is required";
     else if (!/^[A-Za-z0-9]{6,20}$/.test(v("passportNo"))) e.passportNo = "Passport No. must be 6-20 letters or digits";
+    if (!v("passportIssueDate")) e.passportIssueDate = "Passport issue date is required";
+    else if (v("passportIssueDate") > todayIso()) e.passportIssueDate = "Passport issue date cannot be in the future";
+    if (!v("passportExpiryDate")) e.passportExpiryDate = "Passport expiry date is required";
+    else if (v("passportIssueDate") && v("passportExpiryDate") <= v("passportIssueDate")) e.passportExpiryDate = "Passport expiry must be after issue date";
+    employeeCertifications.forEach((cert, index) => {
+      if (!cert.name.trim()) e[`certificationName${index}`] = "Certification name is required";
+      if (!cert.expiryDate) e[`certificationExpiry${index}`] = "Certification expiry date is required";
+      if (cert.link && !/^https?:\/\//i.test(cert.link.trim())) e[`certificationLink${index}`] = "Enter a valid HTTP or HTTPS URL";
+    });
     const salCodesError = getSalCodesError(v("salCode"));
     if (salCodesError) e.salCode = salCodesError;
     if (!v("city")) e.city = "City is required";
@@ -214,11 +231,17 @@ export default function EditOnboarding() {
     const fd = new FormData();
     fd.append("submissionId", id);
     const fields = { ...form, salCode: normalizeSalCodes(form.salCode) };
-    Object.keys(fields).forEach((k) => fd.append(k, (k === "dateOfBirth" || k === "workVisaExpiryDate") ? isoToDmy(fields[k]) : k === "siemensIdReceivedMonth" ? (fields.hasSiemensIdCard === "Yes" ? ymToMy(fields[k]) : "") : fields[k].trim()));
+    Object.keys(fields).forEach((k) => fd.append(k, (["dateOfBirth", "workVisaExpiryDate", "passportIssueDate", "passportExpiryDate"].includes(k)) ? isoToDmy(fields[k]) : k === "siemensIdReceivedMonth" ? (fields.hasSiemensIdCard === "Yes" ? ymToMy(fields[k]) : "") : String(fields[k] ?? "").trim()));
     fd.append("mobileNumber", buildPhone(phone.countryIso, phone.number));
     fd.append("whatsAppNumber", buildPhone(whatsapp.countryIso, whatsapp.number));
     if (newCopy) fd.append("passportCopy", newCopy);
     if (newPhoto) fd.append("passportPhoto", newPhoto);
+    if (newPassportDocument) fd.append("passportDocument", newPassportDocument);
+    employeeCertifications.forEach((cert, index) => {
+      fd.append(`employeeCertifications[${index}].Name`, cert.name.trim());
+      fd.append(`employeeCertifications[${index}].Link`, (cert.link || "").trim());
+      fd.append(`employeeCertifications[${index}].ExpiryDate`, isoToDmy(cert.expiryDate));
+    });
     newCertificates.forEach((f) => fd.append("certificates", f));
     removedCertIds.forEach((cid) => fd.append("removeCertificateIds", cid));
 
@@ -282,8 +305,11 @@ export default function EditOnboarding() {
         <Group title="Passport and site">
           <div className="fc-row fc-row-2">
             <FormInput label="Passport number" required value={form.passportNo} onChange={set("passportNo")} error={errors.passportNo} maxLength={20} />
+            <FormDate label="Passport issue date" required value={form.passportIssueDate} max={todayIso()} onChange={set("passportIssueDate")} error={errors.passportIssueDate} />
+            <FormDate label="Passport expiry date" required value={form.passportExpiryDate} min={form.passportIssueDate || undefined} onChange={set("passportExpiryDate")} error={errors.passportExpiryDate} />
             <SalCodeField value={form.salCode} onChange={set("salCode")} error={errors.salCode} />
             <FormSelect label="Status" required options={STATUS_OPTIONS} value={form.employeeStatus} onChange={set("employeeStatus")} error={errors.employeeStatus} />
+            <div><div className="fc-label">Passport status</div><span className={`badge ${!record.passportStatus ? "badge-gray" : record.passportStatus === "Expired" ? "badge-red" : record.passportStatus === "Expiring Soon" ? "badge-yellow" : "badge-green"}`}>{record.passportStatus || "Not set"}</span></div>
           </div>
         </Group>
 
@@ -330,14 +356,32 @@ export default function EditOnboarding() {
         <Group title="Documents">
           {fileRow("Passport copy", <FileText size={20} color="var(--primary)" />, record.passportCopyFileName, "PassportCopy")}
           {fileRow("Passport-size photo", <ImageIcon size={20} color="var(--primary)" />, record.passportPhotoFileName, "PassportPhoto")}
+          {record.passportDocumentFileName && <div className="text-[13px] text-[var(--text-secondary)] mb-[12px]">Passport document: {record.passportDocumentFileName} <button type="button" className="btn btn-outline" onClick={async () => { const res = await getRequest(`EmployeeOnboarding/PassportDocument/${id}`, null, true); window.open(URL.createObjectURL(new Blob([res.data], { type: String(res.headers["content-type"] || "application/octet-stream") })), "_blank"); }}>View</button></div>}
           {canEdit && <>
           <div className="text-[13px] text-[var(--text-muted)] m-[16px_0]" >To replace a document, upload a new file below. Leave empty to keep the current one.</div>
           <FileUploadBox id="edit-copy" label="Replace passport copy" hint="JPG, PNG or PDF · max 5 MB" accept=".jpg,.jpeg,.png,.pdf" file={newCopy}
             error={errors.passportCopy} icon={<FileText />} onSelect={pickFile("passportCopy", "Passport Copy", setNewCopy)} onRemove={() => setNewCopy(null)} optional />
           <FileUploadBox id="edit-photo" label="Replace passport-size photo" hint="JPG, PNG or PDF · max 5 MB" accept=".jpg,.jpeg,.png,.pdf" file={newPhoto}
             error={errors.passportPhoto} icon={<ImageIcon />} onSelect={pickFile("passportPhoto", "Passport-size Photo", setNewPhoto)} onRemove={() => setNewPhoto(null)} optional />
+          <FileUploadBox id="edit-passport-document" label="Passport document" hint="JPG, PNG or PDF · max 5 MB" accept=".jpg,.jpeg,.png,.pdf" file={newPassportDocument}
+            error={errors.passportDocument} icon={<FileText />} onSelect={pickFile("passportDocument", "Passport document", setNewPassportDocument)} onRemove={() => setNewPassportDocument(null)} optional />
           </>}
         </Group>
+
+        <fieldset disabled={!canEdit} className="p-[0px] m-[0px] min-w-[0px]" style={{ border: 0 }}><Group title="Employee certifications">
+          {employeeCertifications.map((cert, index) => <div key={cert.certificationId || index} className="fc-row fc-row-2" style={{ borderBottom: "1px solid var(--border)", paddingBottom: 12, marginBottom: 12 }}>
+            <FormInput label="Certification name" required value={cert.name || ""} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, name: e.target.value } : x))} error={errors[`certificationName${index}`]} maxLength={150} />
+            <FormDate label="Certification expiry date" required value={cert.expiryDate || ""} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, expiryDate: e.target.value } : x))} error={errors[`certificationExpiry${index}`]} />
+            <FormInput label="Certification link" type="url" value={cert.link || ""} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, link: e.target.value } : x))} error={errors[`certificationLink${index}`]} hint="Optional · https://…" maxLength={2048} />
+            {cert.link && <a className="text-sm text-primary underline" href={cert.link} target="_blank" rel="noreferrer">Open certification link</a>}
+            <div className="flex items-end gap-2 pb-1">
+              {index === employeeCertifications.length - 1 && <Button type="button" variant="outline" className="btn btn-outline" onClick={() => setEmployeeCertifications((items) => [...items, { name: "", link: "", expiryDate: "" }])}><Plus size={14} /> Add</Button>}
+              <Button type="button" variant="outline" className="btn btn-outline" onClick={() => setEmployeeCertifications((items) => items.filter((_, i) => i !== index))}><Trash2 size={14} /> Remove</Button>
+              {cert.status && <span className={`badge ${cert.status === "Expired" ? "badge-red" : cert.status === "Expiring Soon" ? "badge-yellow" : "badge-green"}`}>{cert.status}</span>}
+            </div>
+          </div>)}
+          {employeeCertifications.length === 0 && <Button type="button" variant="outline" className="btn btn-outline" onClick={() => setEmployeeCertifications([{ name: "", link: "", expiryDate: "" }])}><Plus size={14} /> Add certification</Button>}
+        </Group></fieldset>
 
         <Group title={`Certificates (${keptCertificates.length}${newCertificates.length ? ` + ${newCertificates.length} new` : ""})`}>
           {certificates.length === 0 ? (

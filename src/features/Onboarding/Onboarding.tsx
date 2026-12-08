@@ -27,7 +27,7 @@ const MULTI_FILTERS = [
   { key: "idCardStatuses", field: "hasSiemensIdCard", label: "ID Card Status" },
 ];
 const getFilterValues = (row, field) => field === "salCode" ? splitSalCodes(row.salCode) : [String(row[field] ?? "")];
-const EMPTY_FILTER = { from: "", to: "", assets: [], activities: [], comment: "", ...Object.fromEntries(MULTI_FILTERS.map((f) => [f.key, []])) };
+const EMPTY_FILTER = { from: "", to: "", assets: [], activities: [], comment: "", certificationNumber: "", ...Object.fromEntries(MULTI_FILTERS.map((f) => [f.key, []])) };
 const NOT_ASSIGNED = "Not assigned";
 const splitValues = (v) => (v ? String(v).split(";").map((x) => x.trim()).filter(Boolean) : []);
 const dayOf = (v) => (v ? String(v).split("T")[0] : "");
@@ -60,6 +60,7 @@ export default function Onboarding() {
   const [workRecords, setWorkRecords] = useState([]);
   const [assetMaster, setAssetMaster] = useState([]);
   const [activityMaster, setActivityMaster] = useState([]);
+  const [employeeCertificationRows, setEmployeeCertificationRows] = useState([]);
   const [filterDraft, setFilterDraft] = useState(EMPTY_FILTER);
   const [filters, setFilters] = useState(EMPTY_FILTER);
   const [colDraft, setColDraft] = useState(null);          // hidden list being edited in the Columns popup
@@ -72,6 +73,7 @@ export default function Onboarding() {
     getRequest("WorkStatus/GetAll").then((res) => setWorkRecords(res.data || [])).catch(() => {});
     getRequest("WorkStatus/Assets").then((res) => setAssetMaster((res.data || []).map((a) => a.assetName))).catch(() => {});
     getRequest("WorkStatus/Activities").then((res) => setActivityMaster((res.data || []).map((a) => a.activityName))).catch(() => {});
+    getRequest("EmployeeExpiry/Certifications").then((res) => setEmployeeCertificationRows(res.data || [])).catch(() => {});
      
   }, []);
 
@@ -219,6 +221,17 @@ export default function Onboarding() {
     { field: "dobText", label: "Date of Birth", accessorFn: (row) => row.dateOfBirth, valueFormatter: fmtDate },
     { field: "mobileNumber", label: "Mobile" },
     { field: "passportNo", label: "Passport No." },
+    { field: "employeeCertificationStatus", label: "Certification Expiry", renderCell: (row) => {
+      const matches = employeeCertificationRows.filter((cert) => String(cert.submissionId) === String(row.submissionId));
+      return matches.length ? <div className="grid gap-[4px]">{matches.map((cert, index) => {
+        const status = cert.status || "N/A";
+        const badgeClass = status === "Expired" ? "badge-red" : status === "Expiring Soon" ? "badge-yellow" : status === "Valid" ? "badge-green" : "";
+        const name = cert.name || "Certification";
+        return <span key={cert.certificationId ?? `${name}-${index}`}>
+          <span className={`badge ${badgeClass}`} title={name} aria-label={`${status}: ${name}`}>{status}</span>
+        </span>;
+      })}</div> : "N/A";
+    } },
     { field: "salCode", label: "SAL Code" },
     { field: "employeeStatus", label: "Employee Status" },
     { field: "workStatus", label: "Work Status" },
@@ -247,9 +260,7 @@ export default function Onboarding() {
         <div className="flex gap-[12px]" >
           <Button variant="ghost" type="button" style={linkBtn} onClick={() => openFile(row, "PassportCopy")} title={row.passportCopyFileName || ""}><FileText size={13} /> Passport</Button>
           <Button variant="ghost" type="button" style={linkBtn} onClick={() => openFile(row, "PassportPhoto")} title={row.passportPhotoFileName || ""}><ImageIcon size={13} /> Photo</Button>
-          {row.certificateCount > 0 && (
-            <Button variant="ghost" type="button" style={linkBtn} onClick={() => openCertificates(row)} title="View the uploaded certificates"><Award size={13} /> Certificates ({row.certificateCount})</Button>
-          )}
+          <Button variant="ghost" type="button" style={linkBtn} onClick={() => openCertificates(row)} title="View the uploaded certificates"><Award size={13} /> Certificates{row.certificateCount != null ? ` (${row.certificateCount})` : ""}</Button>
         </div>
       ),
     },
@@ -288,6 +299,15 @@ export default function Onboarding() {
     if (filters.assets.length && !(row.workAssets || []).some((asset) => filters.assets.includes(asset))) return false;
     if (filters.activities.length && !(row.workActivities || []).some((activity) => filters.activities.includes(activity))) return false;
     if (filters.comment.trim() && !(row.workComments || "").toLowerCase().includes(filters.comment.trim().toLowerCase())) return false;
+    if (filters.certificationNumber.trim()) {
+      const query = filters.certificationNumber.trim().toLowerCase();
+      const hasMatchingCertification = employeeCertificationRows.some((cert) =>
+        String(cert.submissionId) === String(row.submissionId) && (
+          String(cert.certificationId ?? "").toLowerCase().includes(query) ||
+          String(cert.name ?? "").toLowerCase().includes(query)
+        ));
+      if (!hasMatchingCertification) return false;
+    }
     return true;
   });
   const assetOptions = useMemo(() => [...new Set([...assetMaster, ...workRecords.flatMap((record) => splitValues(record.asset))].filter(Boolean))].sort(), [assetMaster, workRecords]);
@@ -305,9 +325,10 @@ export default function Onboarding() {
     <FormMultiSelect label="Asset" options={assetOptions} value={filterDraft.assets} onChange={(value) => updateFilterDraft({ assets: value })} placeholder="All" />
     <FormMultiSelect label="Activity" options={activityOptions} value={filterDraft.activities} onChange={(value) => updateFilterDraft({ activities: value })} placeholder="All" />
     <FormInput label="Comments" placeholder="Search in comments" value={filterDraft.comment} onChange={(e) => updateFilterDraft({ comment: e.target.value })} maxLength={200} />
+    <FormInput label="Certificate number / Name" placeholder="Search certificate number or name" value={filterDraft.certificationNumber} onChange={(e) => updateFilterDraft({ certificationNumber: e.target.value })} maxLength={50} />
   </>;
   const dateChip = dateActive ? `${filters.from ? fmtDate(filters.from) : "…"} to ${filters.to ? fmtDate(filters.to) : "…"}` : "";
-  const externalChips = [...MULTI_FILTERS.map((filter) => ({ label: filter.label, value: filters[filter.key].join(", ") })), { label: "Work Date", value: dateChip }, { label: "Asset", value: filters.assets.join(", ") }, { label: "Activity", value: filters.activities.join(", ") }, { label: "Comments", value: filters.comment.trim() }];
+  const externalChips = [...MULTI_FILTERS.map((filter) => ({ label: filter.label, value: filters[filter.key].join(", ") })), { label: "Work Date", value: dateChip }, { label: "Asset", value: filters.assets.join(", ") }, { label: "Activity", value: filters.activities.join(", ") }, { label: "Comments", value: filters.comment.trim() }, { label: "Certificate number / name", value: filters.certificationNumber.trim() }];
 
   const columns = allColumns.filter((c) => ALWAYS_VISIBLE.includes(c.field) || !hiddenCols.includes(c.field));
   const toggleableColumns = allColumns.filter((c) => !ALWAYS_VISIBLE.includes(c.field));
