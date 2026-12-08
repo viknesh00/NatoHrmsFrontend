@@ -9,7 +9,7 @@ import LoadingMask from "../../services/LoadingMask";
 import Breadcrumb from "../../services/Breadcrumb";
 import ProTable from "../../components/ProTable";
 import { getCookie } from "../../services/Cookies";
-import { FormDate, FormInput, FormMultiSelect } from "../../components/FormComponents";
+import { FormDate, FormInput, FormMultiSelect, FormSelect } from "../../components/FormComponents";
 
 // Name, the selection box and Actions can never be hidden
 const ALWAYS_VISIBLE = ["select", "fullName", "actions"];
@@ -24,7 +24,7 @@ const MULTI_FILTERS = [
   { key: "nConsStatuses", field: "nConsEmailStatus", label: "N-Cons Status" },
   { key: "idCardStatuses", field: "hasSiemensIdCard", label: "ID Card Status" },
 ];
-const EMPTY_FILTER = { from: "", to: "", assets: [], activities: [], comment: "", ...Object.fromEntries(MULTI_FILTERS.map((f) => [f.key, []])) };
+const EMPTY_FILTER = { from: "", to: "", assets: [], activities: [], comment: "", passportNumber: "", passportExpiryFrom: "", passportExpiryTo: "", passportStatus: "", certificationNumber: "", certificationName: "", certificationLink: "", certificationExpiryFrom: "", certificationExpiryTo: "", ...Object.fromEntries(MULTI_FILTERS.map((f) => [f.key, []])) };
 const NOT_ASSIGNED = "Not assigned";
 const splitActivities = (v) => (v ? String(v).split(";").map((x) => x.trim()).filter(Boolean) : []);   // activities / assets are stored as "A; B"
 const dayOf = (v) => (v ? String(v).split("T")[0] : "");
@@ -57,6 +57,7 @@ export default function Onboarding() {
   const [workRecords, setWorkRecords] = useState([]);     // every work status record (used to show the status "as of" the Work Date filter)
   const [assetMaster, setAssetMaster] = useState([]);       // Asset master values (options of the Asset filter)
   const [activityMaster, setActivityMaster] = useState([]); // Activity master values (options of the Activity filter)
+  const [employeeCertificationRows, setEmployeeCertificationRows] = useState([]);
   const [filterDraft, setFilterDraft] = useState(EMPTY_FILTER);   // extra filters being edited in the Filters panel
   const [filters, setFilters] = useState(EMPTY_FILTER);           // applied extra filters
   const [colDraft, setColDraft] = useState(null);          // hidden list being edited in the Columns popup
@@ -68,12 +69,13 @@ export default function Onboarding() {
     getRequest("WorkStatus/GetAll").then((res) => setWorkRecords(res.data || [])).catch(() => {});
     getRequest("WorkStatus/Assets").then((res) => setAssetMaster((res.data || []).map((a) => a.assetName))).catch(() => {});
     getRequest("WorkStatus/Activities").then((res) => setActivityMaster((res.data || []).map((a) => a.activityName))).catch(() => {});
+    getRequest("EmployeeExpiry/Certifications").then((res) => setEmployeeCertificationRows(res.data || [])).catch(() => {});
     fetchList();
   }, []);
 
-  const fetchList = () => {
+  const fetchList = (passportNumber = "") => {
     setLoading(true);
-    getRequest("EmployeeOnboarding/GetAll")
+    getRequest(`EmployeeOnboarding/GetAll${passportNumber.trim() ? `?passportNumber=${encodeURIComponent(passportNumber.trim())}` : ""}`)
       .then((res) => {
         setList((res.data || []).map((d) => ({
           ...d,
@@ -92,6 +94,7 @@ export default function Onboarding() {
           workActivity: splitActivities(d.workActivity).join(", ") || "N/A",
           consentText: d.consentGiven ? "Yes" : "N/A",
           visaExpiryText: fmtDate(d.workVisaExpiryDate),
+          passportExpiryText: fmtDate(d.passportExpiryDate),
           submittedText: fmtDateTime(d.submittedAt),
         })));
         setSelectedIds([]);
@@ -218,6 +221,12 @@ export default function Onboarding() {
     { field: "dobText", label: "Date of Birth" },
     { field: "mobileNumber", label: "Mobile" },
     { field: "passportNo", label: "Passport No." },
+    { field: "passportExpiryText", label: "Passport Expiry" },
+    { field: "passportStatusBadge", label: "Passport Status", renderCell: (row) => row.passportStatus ? <span className={`badge ${row.passportStatus === "Expired" ? "badge-red" : row.passportStatus === "Expiring Soon" ? "badge-yellow" : "badge-green"}`}>{row.passportStatus}</span> : "N/A" },
+    { field: "employeeCertificationStatus", label: "Certification Expiry", renderCell: (row) => {
+      const matches = employeeCertificationRows.filter((c) => c.submissionId === row.submissionId);
+      return matches.length ? <div style={{ display: "grid", gap: 4 }}>{matches.map((c) => <span key={c.certificationId}><span className={`badge ${c.status === "Expired" ? "badge-red" : c.status === "Expiring Soon" ? "badge-yellow" : "badge-green"}`}>{c.status}</span> <span title={c.name}>{c.name}</span></span>)}</div> : "N/A";
+    } },
     { field: "salCode", label: "SAL Code" },
     { field: "employeeStatus", label: "Employee Status" },
     { field: "workStatus", label: "Work Status" },
@@ -308,6 +317,19 @@ export default function Onboarding() {
     if (filters.assets.length && !(r.workAssets || []).some((a) => filters.assets.includes(a))) return false;
     if (filters.activities.length && !(r.workActivities || []).some((a) => filters.activities.includes(a))) return false;
     if (filters.comment.trim() && !(r.workComments || "").toLowerCase().includes(filters.comment.trim().toLowerCase())) return false;
+    if (filters.passportExpiryFrom && dayOf(r.passportExpiryDate) < filters.passportExpiryFrom) return false;
+    if (filters.passportExpiryTo && dayOf(r.passportExpiryDate) > filters.passportExpiryTo) return false;
+    if (filters.passportStatus && r.passportStatus !== filters.passportStatus) return false;
+    const employeeCerts = employeeCertificationRows.filter((c) => c.submissionId === r.submissionId);
+    if (filters.certificationNumber || filters.certificationName || filters.certificationLink || filters.certificationExpiryFrom || filters.certificationExpiryTo) {
+      const matchingCert = employeeCerts.some((c) =>
+        (!filters.certificationNumber || String(c.certificationId ?? "").toLowerCase().includes(filters.certificationNumber.trim().toLowerCase())) &&
+        (!filters.certificationName || c.name.toLowerCase().includes(filters.certificationName.trim().toLowerCase())) &&
+        (!filters.certificationLink || (filters.certificationLink === "Available" ? !!c.link : !c.link)) &&
+        (!filters.certificationExpiryFrom || dayOf(c.expiryDate) >= filters.certificationExpiryFrom) &&
+        (!filters.certificationExpiryTo || dayOf(c.expiryDate) <= filters.certificationExpiryTo));
+      if (!matchingCert) return false;
+    }
     return true;
   });
 
@@ -332,6 +354,17 @@ export default function Onboarding() {
       <FormMultiSelect label="Asset" options={assetOptions} value={filterDraft.assets} onChange={(v) => setDraft({ assets: v })} placeholder="All" />
       <FormMultiSelect label="Activity" options={activityOptions} value={filterDraft.activities} onChange={(v) => setDraft({ activities: v })} placeholder="All" />
       <FormInput label="Comments" placeholder="Search in comments" value={filterDraft.comment} onChange={(e) => setDraft({ comment: e.target.value })} maxLength={200} />
+      {isAdminOrManager && <>
+        <FormInput label="Passport number" placeholder="Search full number" value={filterDraft.passportNumber} onChange={(e) => setDraft({ passportNumber: e.target.value })} maxLength={20} />
+        <FormDate label="Passport expiry from" value={filterDraft.passportExpiryFrom} onChange={(e) => setDraft({ passportExpiryFrom: e.target.value })} />
+        <FormDate label="Passport expiry to" min={filterDraft.passportExpiryFrom || undefined} value={filterDraft.passportExpiryTo} onChange={(e) => setDraft({ passportExpiryTo: e.target.value })} />
+        <FormSelect label="Passport status" options={[{ label: "All", value: "" }, ...["Valid", "Expiring Soon", "Expired"].map((x) => ({ label: x, value: x }))]} value={filterDraft.passportStatus} onChange={(e) => setDraft({ passportStatus: e.target.value })} />
+        <FormInput label="Certificate number" placeholder="Search certificate number" value={filterDraft.certificationNumber} onChange={(e) => setDraft({ certificationNumber: e.target.value })} maxLength={50} />
+        <FormInput label="Certification name" placeholder="Search certification" value={filterDraft.certificationName} onChange={(e) => setDraft({ certificationName: e.target.value })} maxLength={150} />
+        <FormSelect label="Certification link" options={[{ label: "All", value: "" }, { label: "Available", value: "Available" }, { label: "Not Available", value: "Not Available" }]} value={filterDraft.certificationLink} onChange={(e) => setDraft({ certificationLink: e.target.value })} />
+        <FormDate label="Certification expiry from" value={filterDraft.certificationExpiryFrom} onChange={(e) => setDraft({ certificationExpiryFrom: e.target.value })} />
+        <FormDate label="Certification expiry to" min={filterDraft.certificationExpiryFrom || undefined} value={filterDraft.certificationExpiryTo} onChange={(e) => setDraft({ certificationExpiryTo: e.target.value })} />
+      </>}
     </>
   );
   const dateChip = dateActive
@@ -342,6 +375,13 @@ export default function Onboarding() {
     { label: "Asset", value: filters.assets.join(", ") },
     { label: "Activity", value: filters.activities.join(", ") },
     { label: "Comments", value: filters.comment.trim() },
+    { label: "Passport number", value: filters.passportNumber.trim() },
+    { label: "Passport expiry", value: filters.passportExpiryFrom || filters.passportExpiryTo ? `${filters.passportExpiryFrom || "…"} to ${filters.passportExpiryTo || "…"}` : "" },
+    { label: "Passport status", value: filters.passportStatus },
+    { label: "Certificate number", value: filters.certificationNumber.trim() },
+    { label: "Certification", value: filters.certificationName },
+    { label: "Certification link", value: filters.certificationLink },
+    { label: "Certification expiry", value: filters.certificationExpiryFrom || filters.certificationExpiryTo ? `${filters.certificationExpiryFrom || "…"} to ${filters.certificationExpiryTo || "…"}` : "" },
   ];
 
   const columns = allColumns.filter((c) => ALWAYS_VISIBLE.includes(c.field) || !hiddenCols.includes(c.field));
@@ -379,9 +419,12 @@ export default function Onboarding() {
         filterComponents={extraFilterFields}
         onApplyFilters={() => {
           if (filterDraft.from && filterDraft.to && filterDraft.to < filterDraft.from) { ToastError("'Work Date To' cannot be before 'Work Date From'"); return; }
+          if (filterDraft.passportExpiryFrom && filterDraft.passportExpiryTo && filterDraft.passportExpiryTo < filterDraft.passportExpiryFrom) { ToastError("Passport expiry end cannot be before start"); return; }
+          if (filterDraft.certificationExpiryFrom && filterDraft.certificationExpiryTo && filterDraft.certificationExpiryTo < filterDraft.certificationExpiryFrom) { ToastError("Certification expiry end cannot be before start"); return; }
           setFilters(filterDraft);
+          fetchList(filterDraft.passportNumber);
         }}
-        onResetFilters={() => { setFilterDraft(EMPTY_FILTER); setFilters(EMPTY_FILTER); }}
+        onResetFilters={() => { setFilterDraft(EMPTY_FILTER); setFilters(EMPTY_FILTER); fetchList(); }}
         externalFilters={externalChips}
       />
 

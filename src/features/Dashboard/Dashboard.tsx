@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { Button } from "../../components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import React, { useEffect, useState, useCallback, useRef } from "react";
-import { Users, CalendarCheck2, UserMinus, Megaphone, Clock, ChevronRight, ArrowUpRight, Briefcase, ClipboardList, Sparkles, CalendarDays, UserCheck, FileText } from "lucide-react";
+import { Users, CalendarCheck2, UserMinus, Megaphone, Clock, ChevronRight, ArrowUpRight, Briefcase, ClipboardList, Sparkles, CalendarDays, UserCheck, FileText, Award, ShieldAlert } from "lucide-react";
 import { getRequest, postRequest } from "../../shared/services/Apiservice";
 import { getCookie } from "../../auth/Cookies";
 import { Link, useNavigate } from "react-router-dom";
@@ -259,6 +259,7 @@ export default function Dashboard() {
   const [submissionRows, setOnboardingRows] = useState(null);
   const [workStatusRows, setOnboardingWorkRows] = useState(null);
   const [myUserData, setMyUserData] = useState(null);
+  const [expiryDashboard, setExpiryDashboard] = useState(null);
   const [selectedCategory, setDashboardCategory] = useState("overview");
   const { now: localTime } = useTheme();
   const now = dayjs(localTime);
@@ -309,7 +310,7 @@ export default function Dashboard() {
     const version = ++fetchVersionRef.current;
     if (isInitial) setLoading(true);
     try {
-      const [empR, attDailyR, attMonthlyR, lvR, annR, holR, projR, myUserR, onboardingR, onboardingWorkR] = await Promise.allSettled([
+      const [empR, attDailyR, attMonthlyR, lvR, annR, holR, projR, myUserR, onboardingR, onboardingWorkR, expiryR] = await Promise.allSettled([
         canViewEmployees ? getRequest("User/All") : null,
         canShowAttendance ? postRequest("Attendance/GetDailyAttendance", { date: todayStr }) : null,
         canShowAttendance && isEmployee ? postRequest("Attendance/GetMonthlyAttendance", {
@@ -323,6 +324,7 @@ export default function Dashboard() {
         userEmail ? getRequest(`User/GetUser/${userEmail}`) : null,
         canViewOnboarding ? getRequest("EmployeeOnboarding/GetAll") : null,
         canViewWorkStatus ? getRequest("WorkStatus/GetAll") : null,
+        (isAdmin || isManager) ? getRequest("EmployeeExpiry/Dashboard") : null,
       ]);
       if (version !== fetchVersionRef.current) return;
 
@@ -343,11 +345,12 @@ export default function Dashboard() {
       }
       setOnboardingRows(responseRows(onboardingR));
       setOnboardingWorkRows(responseRows(onboardingWorkR));
+      setExpiryDashboard(expiryR.status === "fulfilled" ? expiryR.value?.data ?? null : null);
     } finally {
       if (version === fetchVersionRef.current) setLoading(false);
     }
   }, [canViewEmployees, canShowAttendance, isEmployee, canViewLeaves, canViewAnnouncements,
-    isOnboardingDashboard, canViewOnboarding, canViewWorkStatus, todayStr, userEmail]);
+    isOnboardingDashboard, canViewOnboarding, canViewWorkStatus, todayStr, userEmail, isAdmin, isManager]);
 
   useEffect(() => {
     void fetchAll(true);
@@ -504,6 +507,11 @@ export default function Dashboard() {
   ];
   const featuredStat = statCards[0];
 
+  if ((isAdmin || isManager) && expiryDashboard) {
+    statCards.push({ label: "Passport expiring soon", value: expiryDashboard.passportCount ?? 0, sub: "Within 15 days · excludes expired", icon: <ShieldAlert size={22} />, accent: kpiPalette[3], link: "/onboarding" });
+    statCards.push({ label: "Certifications expiring soon", value: expiryDashboard.certificationCount ?? 0, sub: "Within 15 days · excludes expired", icon: <Award size={22} />, accent: kpiPalette[2], link: "/onboarding" });
+  }
+
   const leaveStatus = (row) => {
     if (!row.approvedBy) return { cls: "badge-yellow", label: "Pending" };
     if (row.isApproved) return { cls: "badge-green", label: "Approved" };
@@ -558,6 +566,21 @@ export default function Dashboard() {
           ) : <div key={card.label} {...cardProps}>{content}</div>;
         })}
       </div>}
+
+      {(isAdmin || isManager) && <section className="card" style={{ marginBottom: 18 }} aria-labelledby="expiry-notifications-title">
+        <div className="card-header">
+          <div><h2 id="expiry-notifications-title" className="card-title">Expiry notifications</h2><p className="text-sm text-muted-foreground">Today through the next 15 days</p></div>
+          <span className="badge badge-yellow">{expiryDashboard?.notificationCount ?? 0} upcoming</span>
+        </div>
+        {!expiryDashboard?.items?.length ? <div className="p-4 text-sm text-muted-foreground">No passports or certifications are expiring in the next 15 days.</div> : <div className="divide-y *:divide-border">
+          {expiryDashboard.items.map((item, i) => <div key={`${item.itemType}-${item.certificationId || item.submissionId}-${item.passportExpiryDate || item.certificationExpiryDate}`} className="flex items-center gap-3 p-3 flex-wrap sm:flex-nowrap border-b border-border">
+            <span className={`badge ${item.daysRemaining === 0 ? "badge-red" : "badge-yellow"}`}>{item.daysRemaining === 0 ? "Expires today" : `${item.daysRemaining} days`}</span>
+            <div className="min-w-[180px] flex-1"><strong className="text-sm text-[var(--text-primary)]">{item.firstName} {item.lastName}</strong><div className="text-xs text-[var(--text-muted)]">{item.itemType === "Passport" ? `Passport ${item.passportNo || ""}` : item.certificationName}{item.itemType === "Certification" && item.certificationLink ? <> · <a href={item.certificationLink} target="_blank" rel="noreferrer">Certification link</a></> : ""}</div></div>
+            <span className="text-sm">{formatDate(item.passportExpiryDate || item.certificationExpiryDate)}</span>
+            <Link className="btn btn-outline" to={item.profileLink}>Open profile <ArrowUpRight size={14} /></Link>
+          </div>)}
+        </div>}
+      </section>}
 
       <div className="dashboard-category-tabs">
         <Tabs value={dashboardCategory} onValueChange={setDashboardCategory}>
