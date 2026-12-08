@@ -369,8 +369,8 @@ export default function EmployeeDetailsForm() {
 
             <Group title="Certifications">
               {employeeCertifications.map((cert, index) => <div key={index} className="fc-row fc-row-2" style={{ borderBottom: "1px solid var(--border)", paddingBottom: 12, marginBottom: 12 }}>
-                <FormInput label="Certification name" required value={cert.name} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, name: e.target.value } : x))} error={errors[`certificationName${index}`]} maxLength={150} />
-                <FormDate label="Certification expiry date" required value={cert.expiryDate} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, expiryDate: e.target.value } : x))} error={errors[`certificationExpiry${index}`]} />
+                <FormInput label="Certification name" value={cert.name} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, name: e.target.value } : x))} error={errors[`certificationName${index}`]} maxLength={150} />
+                <FormDate label="Certification expiry date" value={cert.expiryDate} onChange={(e) => setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, expiryDate: e.target.value } : x))} error={errors[`certificationExpiry${index}`]} />
                 <FormInput label="Certification link" type="url" value={cert.link} onChange={(e) => { setEmployeeCertifications((items) => items.map((x, i) => i === index ? { ...x, link: e.target.value } : x)); clearError(`certificationSource${index}`); }} error={errors[`certificationLink${index}`]} hint="Enter a link or upload a file · https://…" maxLength={2048} />
                 <FileUploadBox
                   id={`certification-file-${index}`}
