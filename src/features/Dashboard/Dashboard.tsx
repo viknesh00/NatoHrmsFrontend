@@ -508,8 +508,8 @@ export default function Dashboard() {
   const featuredStat = statCards[0];
 
   if ((isAdmin || isManager) && expiryDashboard) {
-    statCards.push({ label: "Passport expiring soon", value: expiryDashboard.passportCount ?? 0, sub: "Within 15 days · excludes expired", icon: <ShieldAlert size={22} />, accent: kpiPalette[3], link: "/onboarding" });
-    statCards.push({ label: "Certifications expiring soon", value: expiryDashboard.certificationCount ?? 0, sub: "Within 15 days · excludes expired", icon: <Award size={22} />, accent: kpiPalette[2], link: "/onboarding" });
+    statCards.push({ label: "Passport expiry alerts", value: expiryDashboard.passportCount ?? 0, sub: "Overdue or expiring within 15 days", icon: <ShieldAlert size={22} />, accent: kpiPalette[3], link: "/onboarding" });
+    statCards.push({ label: "Certificate expiry alerts", value: expiryDashboard.certificationCount ?? 0, sub: "Overdue or expiring within 15 days", icon: <Award size={22} />, accent: kpiPalette[2], link: "/onboarding" });
   }
 
   const leaveStatus = (row) => {
@@ -569,12 +569,12 @@ export default function Dashboard() {
 
       {(isAdmin || isManager) && <section className="card" style={{ marginBottom: 18 }} aria-labelledby="expiry-notifications-title">
         <div className="card-header">
-          <div><h2 id="expiry-notifications-title" className="card-title">Expiry notifications</h2><p className="text-sm text-muted-foreground">Today through the next 15 days</p></div>
-          <span className="badge badge-yellow">{expiryDashboard?.notificationCount ?? 0} upcoming</span>
+          <div><h2 id="expiry-notifications-title" className="card-title">Expiry notifications</h2><p className="text-sm text-muted-foreground">Overdue and expiry dates within the next 15 days</p></div>
+          <span className="badge badge-yellow">{expiryDashboard?.notificationCount ?? 0} alerts</span>
         </div>
-        {!expiryDashboard?.items?.length ? <div className="p-4 text-sm text-muted-foreground">No passports or certifications are expiring in the next 15 days.</div> : <div className="divide-y *:divide-border">
+        {!expiryDashboard?.items?.length ? <div className="p-4 text-sm text-muted-foreground">No passport or certificate expiry alerts.</div> : <div className="divide-y *:divide-border">
           {expiryDashboard.items.map((item, i) => <div key={`${item.itemType}-${item.certificationId || item.submissionId}-${item.passportExpiryDate || item.certificationExpiryDate}`} className="flex items-center gap-3 p-3 flex-wrap sm:flex-nowrap border-b border-border">
-            <span className={`badge ${item.daysRemaining === 0 ? "badge-red" : "badge-yellow"}`}>{item.daysRemaining === 0 ? "Expires today" : `${item.daysRemaining} days`}</span>
+            <span className={`badge ${item.daysRemaining <= 0 ? "badge-red" : "badge-yellow"}`}>{item.daysRemaining < 0 ? `${Math.abs(item.daysRemaining)} days overdue` : item.daysRemaining === 0 ? "Expires today" : `${item.daysRemaining} days`}</span>
             <div className="min-w-[180px] flex-1"><strong className="text-sm text-[var(--text-primary)]">{item.firstName} {item.lastName}</strong><div className="text-xs text-[var(--text-muted)]">{item.itemType === "Passport" ? `Passport ${item.passportNo || ""}` : item.certificationName}{item.itemType === "Certification" && item.certificationLink ? <> · <a href={item.certificationLink} target="_blank" rel="noreferrer">Certification link</a></> : ""}</div></div>
             <span className="text-sm">{formatDate(item.passportExpiryDate || item.certificationExpiryDate)}</span>
             <Link className="btn btn-outline" to={item.profileLink}>Open profile <ArrowUpRight size={14} /></Link>

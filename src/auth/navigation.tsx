@@ -2,7 +2,7 @@ import React from "react";
 import {
   LayoutDashboard, Users, Megaphone, File, CalendarCheck2, UserMinus,
   ClipboardList, Calendar, Briefcase, UserCheck, FileBarChart2, Network, ContactRound,
-  ShieldCheck, FileText, Scale, Settings, CircleHelp, UserRound,
+  ShieldCheck, FileText, Scale, Settings, CircleHelp, UserRound, Euro, Link2, FolderKanban,
 } from "lucide-react";
 export interface NavigationItem { to: string; label: string; icon: React.ReactNode; roles: string[]; departments?: string[]; hiddenDepartments?: string[] }
 
@@ -14,6 +14,9 @@ export const menuItems: NavigationItem[] = [
     to: "/organization-chart", label: "Organization", icon: <Network size={20} />, roles: [], hiddenDepartments: ["onboarding", "Admin", "Manager", "TeamLead"]
   },
   { to: "/onboarding", label: "Onboarding", icon: <UserCheck size={20} />, roles: ["Admin", "Manager", "TeamLead", "Employee", "Onboarding"], departments: ["onboarding"] },
+  { to: "/onboarding/links", label: "Employee Form Links", icon: <Link2 size={20} />, roles: ["Admin", "Manager"], departments: ["onboarding"] },
+  { to: "/onboarding/rates", label: "Employee Rates", icon: <Euro size={20} />, roles: ["Admin", "Manager"], departments: ["onboarding"] },
+  { to: "/sal-code-documents", label: "SAL Code Documents", icon: <FolderKanban size={20} />, roles: ["Admin", "Manager", "TeamLead"] },
   { to: "/work-status", label: "Work Status", icon: <Briefcase size={20} />, roles: ["Manager", "TeamLead", "Employee", "Onboarding"], departments: ["onboarding"] },
   { to: "/work-status-report", label: "Work Status Report", icon: <FileBarChart2 size={20} />, roles: ["Manager", "TeamLead"], departments: ["onboarding"] },
   { to: "/timesheet", label: "Timesheet", icon: <ClipboardList size={20} />, roles: ["Admin", "Manager", "TeamLead", "Employee", "onboarding"], hiddenDepartments: [] },

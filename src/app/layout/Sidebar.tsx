@@ -15,7 +15,8 @@ export { getVisibleMenuItems, menuItems } from "../../auth/navigation";
 
 const MENU_SECTIONS = [
   { label: "OVERVIEW", paths: ["/dashboard"] },
-  { label: "PEOPLE", paths: ["/employees", "/vcard", "/organization-chart", "/onboarding", "/work-status", "/work-status-report"] },
+  { label: "PEOPLE", paths: ["/employees", "/vcard", "/organization-chart", "/onboarding", "/onboarding/links", "/onboarding/rates", "/work-status", "/work-status-report"] },
+  { label: "SITE RESOURCES", paths: ["/sal-code-documents"] },
   { label: "TIME & ATTENDANCE", paths: ["/timesheet", "/attendance", "/leave", "/Calendar"] },
   { label: "COMPANY", paths: ["/company-documents", "/announcement"] },
   { label: "TRUST & POLICIES", paths: ["/privacy-policy", "/terms", "/standards"] },
