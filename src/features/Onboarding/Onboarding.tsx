@@ -12,7 +12,7 @@ import LoadingMask from "../../shared/services/LoadingMask";
 import Breadcrumb from "../../shared/services/Breadcrumb";
 import ProTable from "../../components/ProTable";
 import { getCookie } from "../../auth/Cookies";
-import { FormDate, FormInput, FormMultiSelect } from "../../components/FormComponents";
+import { FormDate, FormInput, FormMultiSelect, FormSelect } from "../../components/FormComponents";
 import { splitSalCodes } from "../../shared/salCodes";
 
 // Name, the selection box and Actions can never be hidden
@@ -27,7 +27,7 @@ const MULTI_FILTERS = [
   { key: "idCardStatuses", field: "hasSiemensIdCard", label: "ID Card Status" },
 ];
 const getFilterValues = (row, field) => field === "salCode" ? splitSalCodes(row.salCode) : [String(row[field] ?? "")];
-const EMPTY_FILTER = { from: "", to: "", assets: [], activities: [], comment: "", certificationNumber: "", ...Object.fromEntries(MULTI_FILTERS.map((f) => [f.key, []])) };
+const EMPTY_FILTER = { from: "", to: "", assets: [], activities: [], comment: "", certificationNumber: "", certificationExpiryFrom: "", certificationExpiryTo: "", certificationStatus: "", ...Object.fromEntries(MULTI_FILTERS.map((f) => [f.key, []])) };
 const NOT_ASSIGNED = "Not assigned";
 const splitValues = (v) => (v ? String(v).split(";").map((x) => x.trim()).filter(Boolean) : []);
 const dayOf = (v) => (v ? String(v).split("T")[0] : "");
@@ -193,12 +193,8 @@ export default function Onboarding() {
 
   const copyFormLink = async () => {
     const link = `${window.location.origin}/employee-details`;
-    try {
-      await navigator.clipboard.writeText(link);
-      ToastSuccess("Form link copied");
-    } catch {
-      window.prompt("Copy the form link:", link);
-    }
+    try { await navigator.clipboard.writeText(link); ToastSuccess("Form link copied"); }
+    catch { window.prompt("Copy the form link:", link); }
   };
 
   /* ── selection (kept by record id, so it survives sorting / filtering) ── */
@@ -308,6 +304,15 @@ export default function Onboarding() {
         ));
       if (!hasMatchingCertification) return false;
     }
+    if (filters.certificationExpiryFrom || filters.certificationExpiryTo || filters.certificationStatus) {
+      const query = filters.certificationNumber.trim().toLowerCase();
+      const matches = employeeCertificationRows.some((cert) => String(cert.submissionId) === String(row.submissionId)
+        && (!query || String(cert.certificationId ?? "").toLowerCase().includes(query) || String(cert.name ?? "").toLowerCase().includes(query))
+        && (!filters.certificationExpiryFrom || dayOf(cert.expiryDate) >= filters.certificationExpiryFrom)
+        && (!filters.certificationExpiryTo || dayOf(cert.expiryDate) <= filters.certificationExpiryTo)
+        && (!filters.certificationStatus || String(cert.status || "").toLowerCase() === filters.certificationStatus.toLowerCase()));
+      if (!matches) return false;
+    }
     return true;
   });
   const assetOptions = useMemo(() => [...new Set([...assetMaster, ...workRecords.flatMap((record) => splitValues(record.asset))].filter(Boolean))].sort(), [assetMaster, workRecords]);
@@ -326,9 +331,12 @@ export default function Onboarding() {
     <FormMultiSelect label="Activity" options={activityOptions} value={filterDraft.activities} onChange={(value) => updateFilterDraft({ activities: value })} placeholder="All" />
     <FormInput label="Comments" placeholder="Search in comments" value={filterDraft.comment} onChange={(e) => updateFilterDraft({ comment: e.target.value })} maxLength={200} />
     <FormInput label="Certificate number / Name" placeholder="Search certificate number or name" value={filterDraft.certificationNumber} onChange={(e) => updateFilterDraft({ certificationNumber: e.target.value })} maxLength={50} />
+    <FormDate label="Certificate expiry from" value={filterDraft.certificationExpiryFrom} onChange={(e) => updateFilterDraft({ certificationExpiryFrom: e.target.value })} />
+    <FormDate label="Certificate expiry to" value={filterDraft.certificationExpiryTo} min={filterDraft.certificationExpiryFrom || undefined} onChange={(e) => updateFilterDraft({ certificationExpiryTo: e.target.value })} />
+    <FormSelect label="Certificate status" value={filterDraft.certificationStatus} onChange={(e) => updateFilterDraft({ certificationStatus: e.target.value })} options={[{ label: "All statuses", value: "" }, { label: "Valid", value: "Valid" }, { label: "Expiring Soon", value: "Expiring Soon" }, { label: "Expired", value: "Expired" }]} />
   </>;
   const dateChip = dateActive ? `${filters.from ? fmtDate(filters.from) : "…"} to ${filters.to ? fmtDate(filters.to) : "…"}` : "";
-  const externalChips = [...MULTI_FILTERS.map((filter) => ({ label: filter.label, value: filters[filter.key].join(", ") })), { label: "Work Date", value: dateChip }, { label: "Asset", value: filters.assets.join(", ") }, { label: "Activity", value: filters.activities.join(", ") }, { label: "Comments", value: filters.comment.trim() }, { label: "Certificate number / name", value: filters.certificationNumber.trim() }];
+  const externalChips = [...MULTI_FILTERS.map((filter) => ({ label: filter.label, value: filters[filter.key].join(", ") })), { label: "Work Date", value: dateChip }, { label: "Asset", value: filters.assets.join(", ") }, { label: "Activity", value: filters.activities.join(", ") }, { label: "Comments", value: filters.comment.trim() }, { label: "Certificate number / name", value: filters.certificationNumber.trim() }, { label: "Certificate expiry", value: filters.certificationExpiryFrom || filters.certificationExpiryTo ? `${filters.certificationExpiryFrom || "…"} to ${filters.certificationExpiryTo || "…"}` : "" }, { label: "Certificate status", value: filters.certificationStatus }];
 
   const columns = allColumns.filter((c) => ALWAYS_VISIBLE.includes(c.field) || !hiddenCols.includes(c.field));
   const toggleableColumns = allColumns.filter((c) => !ALWAYS_VISIBLE.includes(c.field));
@@ -346,7 +354,8 @@ export default function Onboarding() {
           {isAdminOrManager && (
             <Button variant="outline" type="button" className="btn btn-outline" onClick={() => setColDraft([...hiddenCols])}><SlidersHorizontal size={15} /> Columns</Button>
           )}
-          <Button variant="outline" type="button" className="btn btn-outline" onClick={copyFormLink}><Link2 size={15} /> Copy form link</Button>
+          {isAdminOrManager && <Button variant="outline" type="button" className="btn btn-outline" onClick={() => navigate("/onboarding/links")}><Link2 size={15} /> Generate secure links</Button>}
+          <Button variant="outline" type="button" className="btn btn-outline" onClick={copyFormLink}><Link2 size={15} /> Copy form URL</Button>
           <Button variant="default" type="button" className="btn btn-primary" onClick={downloadAll} disabled={list.length === 0}><Download size={15} /> Download all</Button>
         </div>
       </div>
@@ -365,6 +374,7 @@ export default function Onboarding() {
         filterComponents={filterFields}
         onApplyFilters={() => {
           if (filterDraft.from && filterDraft.to && filterDraft.to < filterDraft.from) { ToastError("'Work Date To' cannot be before 'Work Date From'"); return; }
+          if (filterDraft.certificationExpiryFrom && filterDraft.certificationExpiryTo && filterDraft.certificationExpiryTo < filterDraft.certificationExpiryFrom) { ToastError("Certificate expiry end cannot be before start"); return; }
           setFilters(filterDraft);
         }}
         onResetFilters={() => { setFilterDraft(EMPTY_FILTER); setFilters(EMPTY_FILTER); }}

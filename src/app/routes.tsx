@@ -40,6 +40,9 @@ const Projects = lazy(() => import("../features/Projects/Projects"));
 const CreateProject = lazy(() => import("../features/Projects/CreateProject"));
 const Onboarding = lazy(() => import("../features/Onboarding/Onboarding"));
 const EditOnboarding = lazy(() => import("../features/Onboarding/EditOnboarding"));
+const OnboardingLinks = lazy(() => import("../features/Onboarding/OnboardingLinks"));
+const EmployeeRates = lazy(() => import("../features/Onboarding/EmployeeRates"));
+const SalCodeDocuments = lazy(() => import("../features/SalCodeDocuments/SalCodeDocuments"));
 const WorkStatus = lazy(() => import("../features/WorkStatus/WorkStatus"));
 const WorkStatusReport = lazy(() => import("../features/WorkStatus/WorkStatusReport"));
 const EmployeeDetailsForm = lazy(() => import("../features/PublicForms/EmployeeDetailsForm"));
@@ -93,6 +96,9 @@ const routes = [
       { path: "calendar/create-event", element: <CreateHoliday /> },
       { path: "calendar/edit-event", element: <CreateHoliday /> },
       { path: "onboarding", element: <Onboarding /> },
+      { path: "onboarding/links", element: <OnboardingLinks /> },
+      { path: "onboarding/rates", element: <EmployeeRates /> },
+      { path: "sal-code-documents", element: <SalCodeDocuments /> },
       { path: "onboarding/edit/:id", element: <EditOnboarding /> },
       { path: "work-status", element: <WorkStatus /> },
       { path: "work-status-report", element: <WorkStatusReport /> },
