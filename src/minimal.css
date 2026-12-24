@@ -640,6 +640,12 @@ html.dark .profile-hero-card { background: linear-gradient(115deg, color-mix(in 
 .sidebar-group-label { display: flex; min-height: 21px; align-items: center; padding: 2px 8px; color: var(--muted-foreground); font-size: 9px; font-weight: 700; letter-spacing: .075em; text-transform: uppercase; }
 .sidebar-group-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-nav-group { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.sidebar-subnav { display: grid; gap: 2px; margin: 2px 0 5px 20px; padding: 2px 0 2px 8px; list-style: none; border-left: 1px solid var(--border); }
+.sidebar .nav-item.sidebar-subitem { min-height: 36px; height: 36px; padding: 5px 8px; font-size: 12px; }
+.sidebar .nav-item.sidebar-subitem .nav-icon { width: 20px; height: 20px; flex-basis: 20px; }
+.sidebar .nav-item.sidebar-subitem .nav-icon svg { width: 16px; height: 16px; }
+.sidebar.collapsed .sidebar-subnav { margin-left: 0; padding-left: 0; border-left: 0; }
+.sidebar.collapsed .nav-item.sidebar-subitem { justify-content: center; padding: 5px; }
 .sidebar-nav-entry { margin: 0; padding: 0; list-style: none; }
 .sidebar .nav-item { box-sizing: border-box; width: 100%; height: 40px; min-height: 40px; justify-content: flex-start; gap: 8px; margin-bottom: 0; padding: 6px 10px; font-size: 13px; }
 .sidebar.collapsed .nav-item { justify-content: center; padding: 6px; }

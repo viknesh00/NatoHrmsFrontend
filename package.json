@@ -28,6 +28,7 @@
     "dayjs": "latest",
     "framer-motion": "^14.14.0",
     "html2canvas": "^1.4.1",
+    "inkfolk": "^1.1.0",
     "jspdf": "latest",
     "lucide-react": "latest",
     "meshline": "^3.3.1",

@@ -145,7 +145,7 @@ export default function VCard() {
         <section className="vcard-details-column" aria-label="Contact details">
           <div className="vcard-details-card">
             <div className="vcard-details-heading">
-              <ProfileAvatar seed={profile?.email || email} initials={initials} className="vcard-avatar" />
+              <ProfileAvatar seed={fullName} gender={profile?.gender} initials={initials} className="vcard-avatar" />
               <div><h2>{fullName}</h2>{title && <p>{title}</p>}</div>
             </div>
             <div className="vcard-contact-list">

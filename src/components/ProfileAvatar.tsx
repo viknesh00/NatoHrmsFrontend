@@ -1,21 +1,30 @@
-import { createAvatar } from "@dicebear/core";
-import { identicon } from "@dicebear/collection";
+import { createAvatarDataUri } from "inkfolk";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 
 type ProfileAvatarProps = {
   seed?: string;
+  gender?: string;
   initials?: string;
   className?: string;
 };
 
-export default function ProfileAvatar({ seed, initials = "?", className }: ProfileAvatarProps) {
+export default function ProfileAvatar({ seed, gender, initials = "?", className }: ProfileAvatarProps) {
   const stableSeed = seed?.trim() || initials || "employee";
-  const image = createAvatar(identicon, {
+  const normalizedGender = gender?.trim().toLowerCase();
+  const portraitGender = ["m", "male", "masculine"].includes(normalizedGender || "")
+    ? "masculine"
+    : ["f", "female", "feminine"].includes(normalizedGender || "")
+      ? "feminine"
+      : undefined;
+  const image = createAvatarDataUri({
     seed: stableSeed,
     size: 96,
-    backgroundColor: ["fcfcfd"],
-    radius: 50,
-  }).toDataUri();
+    style: "studio",
+    shape: "circle",
+    background: "#fcfcfd",
+    motion: false,
+    ...(portraitGender ? { traits: { gender: portraitGender } } : {}),
+  });
 
   return (
     <Avatar className={className}>

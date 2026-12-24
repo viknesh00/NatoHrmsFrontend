@@ -100,3 +100,9 @@ export const postPublicRequest = async (endpoint: string, data: unknown) => {
   const url = `${BASE_URL}${endpoint}`;
   return await axios.post(url, data);
 };
+
+// Public (unauthenticated) GET for onboarding-link validation.
+export const getPublicRequest = async (endpoint: string) => {
+  const url = `${BASE_URL}${endpoint}`;
+  return await axios.get(url);
+};

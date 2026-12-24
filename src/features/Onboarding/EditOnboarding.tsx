@@ -73,6 +73,7 @@ export default function EditOnboarding() {
           currentAddress: d.currentAddress || "", nConsEmail: d.nConsEmail || "", nConsEmailStatus: d.nConsEmailStatus || "",
           visaType: d.visaType || "", workVisaExpiryDate: d.workVisaExpiryDate ? d.workVisaExpiryDate.split("T")[0] : "",
           hasSiemensIdCard: d.hasSiemensIdCard || "",
+          siemensGid: d.siemensGid || "",
           employeeStatus: d.employeeStatus || "Active",
           siemensIdReceivedMonth: d.siemensIdReceivedMonth ? d.siemensIdReceivedMonth.slice(0, 7) : "",
         });
@@ -322,6 +323,7 @@ export default function EditOnboarding() {
               {form.hasSiemensIdCard === "Yes" && (
                 <FormMonth label="Siemens ID received month" required max={todayIso().slice(0, 7)} value={form.siemensIdReceivedMonth} onChange={set("siemensIdReceivedMonth")} error={errors.siemensIdReceivedMonth} />
               )}
+              <FormInput label="Siemens GID" value={form.siemensGid} onChange={set("siemensGid")} hint="Optional internal reference; not collected on the public form." maxLength={100} />
             </div>
           </Group>
 

@@ -5,6 +5,7 @@ import App from "./App";
 vi.mock("../features/Chat/Chat", () => ({ default: () => <div>HR Assistant</div> }));
 vi.mock("../shared/services/Apiservice", () => ({
   getRequest: vi.fn().mockResolvedValue({ data: [] }),
+  getPublicRequest: vi.fn(),
   postRequest: vi.fn(),
   postPublicRequest: vi.fn(),
   putRequest: vi.fn(),
@@ -24,10 +25,11 @@ test('redirects a visitor opening a protected URL to sign in', async () => {
   expect(window.location.pathname).toBe('/login');
 });
 
-test('keeps the employee details form public', async () => {
+test('blocks the employee details form without a valid secure link', async () => {
   window.history.replaceState({}, '', '/employee-details');
   render(<App />);
-  expect(await screen.findByRole('button', { name: 'Submit' }, { timeout: 10000 })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'This employee form link is unavailable' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument();
   expect(window.location.pathname).toBe('/employee-details');
   expect(screen.queryByRole('heading', { name: 'Welcome back' })).not.toBeInTheDocument();
 });
