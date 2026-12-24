@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Ban, Copy, Download, Link2, RefreshCw } from "lucide-react";
+import { Ban, Copy, Download, Link2, RefreshCw, X } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { FormInput } from "../../components/FormComponents";
 import ProTable, { StatusChip } from "../../components/ProTable";
+import WorkflowDialog from "../../components/WorkflowDialog";
 import Breadcrumb from "../../shared/services/Breadcrumb";
 import { getRequest, postRequest } from "../../shared/services/Apiservice";
 import { ToastError, ToastSuccess } from "../../shared/services/ToastMsg";
@@ -29,6 +30,7 @@ export default function OnboardingLinks() {
   const [count, setCount] = useState("1");
   const [hours, setHours] = useState("24");
   const [busy, setBusy] = useState(false);
+  const [generateDialogOpen, setGenerateDialogOpen] = useState(false);
 
   const load = () =>
     getRequest("OnboardingLinks")
@@ -57,6 +59,7 @@ export default function OnboardingLinks() {
         validHours: h,
       });
       setRows([...r.data, ...rows]);
+      setGenerateDialogOpen(false);
       ToastSuccess(`${n} one-use link${n === 1 ? "" : "s"} generated`);
     } catch (e: any) {
       ToastError(e.response?.data?.message || "Could not generate links");
@@ -150,40 +153,15 @@ export default function OnboardingLinks() {
             expiry.
           </p>
         </div>
-        <Button className="btn btn-outline" onClick={load}>
-          <RefreshCw size={15} /> Refresh
-        </Button>
-      </div>
-      <section className="card p-5 mb-5">
-        <h2 className="card-title mb-3">Generate links</h2>
-        <div className="fc-row fc-row-2">
-          <FormInput
-            label="Number of links"
-            type="number"
-            min="1"
-            max="500"
-            value={count}
-            onChange={(e) => setCount(e.target.value)}
-            hint="Generate one link per employee."
-          />
-          <FormInput
-            label="Validity (hours)"
-            type="number"
-            min="1"
-            max="720"
-            value={hours}
-            onChange={(e) => setHours(e.target.value)}
-            hint="For example, 6 or 24 hours."
-          />
+        <div className="flex flex-wrap gap-2">
+          <Button className="btn btn-outline" onClick={load}>
+            <RefreshCw size={15} /> Refresh
+          </Button>
+          <Button className="btn btn-primary" onClick={() => setGenerateDialogOpen(true)}>
+            <Link2 size={15} /> Generate Link
+          </Button>
         </div>
-        <Button
-          className="btn btn-primary mt-3"
-          disabled={busy}
-          onClick={generate}
-        >
-          <Link2 size={15} /> Generate
-        </Button>
-      </section>
+      </div>
       <ProTable
         title="Generated links"
         columns={columns}
@@ -195,6 +173,13 @@ export default function OnboardingLinks() {
           </Button>
         }
       />
+      {generateDialogOpen && <WorkflowDialog title="Generate employee form links" onClose={() => setGenerateDialogOpen(false)} busy={busy} width="560px" dismissible>
+        <div className="max-w-[560px]"><div className="h-[4px] bg-primary" />
+          <div className="flex items-center justify-between p-5 pb-2"><div><h2 className="text-lg font-semibold">Generate secure links</h2><p className="mt-1 text-sm text-muted-foreground">Each link can be submitted once and expires after its validity period.</p></div><Button variant="ghost" type="button" className="icon-btn" aria-label="Close generate links" onClick={() => setGenerateDialogOpen(false)}><X size={16} /></Button></div>
+          <div className="fc-row fc-row-2 p-5 pt-3"><FormInput label="Number of links" type="number" min="1" max="500" value={count} onChange={e => setCount(e.target.value)} hint="Generate one link per employee." /><FormInput label="Validity (hours)" type="number" min="1" max="720" value={hours} onChange={e => setHours(e.target.value)} hint="For example, 6 or 24 hours." /></div>
+          <div className="flex justify-end gap-3 border-t border-border p-5"><Button type="button" className="btn btn-outline" onClick={() => setGenerateDialogOpen(false)}>Cancel</Button><Button type="button" className="btn btn-primary" disabled={busy} onClick={generate}><Link2 size={15} /> Generate Link</Button></div>
+        </div>
+      </WorkflowDialog>}
     </div>
   );
 }

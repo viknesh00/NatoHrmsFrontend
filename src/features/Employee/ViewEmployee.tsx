@@ -81,7 +81,7 @@ export default function ViewEmployee() {
       {data && <>
       {/* Profile Hero Card */}
       <div className="profile-hero-card">
-        <ProfileAvatar seed={data.email || email} initials={initials} className="profile-hero-avatar" />
+        <ProfileAvatar seed={`${data.firstName || ""} ${data.lastName || ""}`.trim() || data.email || email} gender={data.gender} initials={initials} className="profile-hero-avatar" />
         <div className="profile-hero-copy">
           <div className="profile-hero-title">
             {data.firstName} {data.lastName}

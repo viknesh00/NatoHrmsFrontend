@@ -970,7 +970,7 @@ const Header = ({ onMenuClick = () => { }, navOpen = false }: Record<string, any
             aria-label="View profile"
             onClick={() => navigate("/profile")}
           >
-            <ProfileAvatar seed={getCookie("email")} initials={initials} className="header-avatar" />
+            <ProfileAvatar seed={`${firstName} ${lastName}`.trim() || getCookie("email")} initials={initials} className="header-avatar" />
           </Button>
         </div>
       </div>

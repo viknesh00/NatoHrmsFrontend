@@ -82,10 +82,16 @@ export default function Sidebar({ mobileOpen = false, onMobileClose = () => {} }
   const userDepartment = getCookie("department") || "";
   const filtered = getVisibleMenuItems(userRole, userDepartment);
   const accountLinks = filtered.filter(item => item.to === "/profile" || item.to === "/settings");
-  const visibleSections = MENU_SECTIONS.map((section) => ({
-    ...section,
-    items: filtered.filter((item) => section.paths.includes(item.to)),
-  })).filter((section) => section.items.length > 0);
+  const visibleSections = MENU_SECTIONS.map((section) => {
+    const sectionItems = filtered.filter((item) => section.paths.includes(item.to));
+    return {
+      ...section,
+      items: sectionItems.filter((item) => !item.parentTo).map((item) => ({
+        ...item,
+        children: sectionItems.filter((child) => child.parentTo === item.to),
+      })),
+    };
+  }).filter((section) => section.items.length > 0);
 
   const handleLogout = () => {
     clearSession();
@@ -130,6 +136,23 @@ export default function Sidebar({ mobileOpen = false, onMobileClose = () => {} }
                       {(!collapsed || mobileOpen) && <span className="text-[inherit]" >{item.label}</span>}
                     </NavLink>
                   </TooltipItem>
+                  {item.children.length > 0 && <ul className="sidebar-subnav" aria-label={`${item.label} submenu`}>
+                    {item.children.map(child => <li key={child.to} style={{ listStyle: "none" }}>
+                      <TooltipItem label={child.label} collapsed={collapsed && !mobileOpen}>
+                        <NavLink
+                          to={child.to}
+                          data-label={child.label}
+                          data-sidebar="submenu-button"
+                          aria-label={child.label}
+                          className={({ isActive }: Record<string, any>) => `nav-item sidebar-subitem${isActive ? " active" : ""}`}
+                          onClick={onMobileClose}
+                        >
+                          <div className="nav-icon">{child.icon}</div>
+                          {(!collapsed || mobileOpen) && <span className="text-[inherit]">{child.label}</span>}
+                        </NavLink>
+                      </TooltipItem>
+                    </li>)}
+                  </ul>}
                 </li>
               ))}
             </ul>

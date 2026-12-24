@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pencil, Plus, Trash2, Euro, X } from "lucide-react";
+import { Pencil, Plus, Trash2, Euro, X, RefreshCw } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { FormInput, FormSelect, FormTextarea } from "../../components/FormComponents";
 import ProTable from "../../components/ProTable";
@@ -86,9 +86,8 @@ export default function EmployeeRates() {
   ];
 
   return <div className="page-container">
-    <div className="page-header"><div><Breadcrumb icon={<Euro size={13} />} items={[{ label: "Onboarding" }, { label: "Rates" }]} /><h1 className="page-title">Internal employee rates</h1><p className="page-subtitle">Management reference only. Employees do not enter or see these rates.</p></div></div>
+    <div className="page-header"><div><Breadcrumb icon={<Euro size={13} />} items={[{ label: "Onboarding" }, { label: "Rates" }]} /><h1 className="page-title">Internal employee rates</h1><p className="page-subtitle">Management reference only. Employees do not enter or see these rates.</p></div><div className="flex flex-wrap gap-2"><Button type="button" className="btn btn-outline" onClick={load}><RefreshCw size={15} /> Refresh</Button><Button type="button" className="btn btn-primary" onClick={openAdd}><Plus size={16} /> Add rate entry</Button></div></div>
     <ProTable title="Saved rate entries" columns={columns} data={visibleRows} multiSelect={false} filterComponents={filterPanel} onApplyFilters={() => { if (filterDraft.minRate && filterDraft.maxRate && Number(filterDraft.minRate) > Number(filterDraft.maxRate)) return ToastError("Minimum rate cannot be greater than maximum rate."); setFilters(filterDraft); }} onResetFilters={() => { setFilterDraft(EMPTY_FILTER); setFilters(EMPTY_FILTER); }} externalFilters={externalFilters} />
-    <Button type="button" className="btn btn-primary fixed bottom-6 right-6 z-[100] rounded-full px-5 py-3 shadow-lg" onClick={openAdd}><Plus size={17} /> Add rate entry</Button>
     {dialogOpen && <WorkflowDialog title={editingId ? "Edit rate entry" : "Add rate entry"} onClose={() => { setDialogOpen(false); reset(); }} busy={busy} width="680px" dismissible>
       <div className="max-w-[680px]" onClick={e => e.stopPropagation()}>
         <div className="h-[4px] bg-primary" />

@@ -309,16 +309,6 @@ export default function Onboarding() {
     }
   };
 
-  const copyFormLink = async () => {
-    const link = `${window.location.origin}/employee-details`;
-    try {
-      await navigator.clipboard.writeText(link);
-      ToastSuccess("Form link copied");
-    } catch {
-      window.prompt("Copy the form link:", link);
-    }
-  };
-
   /* ── selection (kept by record id, so it survives sorting / filtering) ── */
   const toggleOne = (id) =>
     setSelectedIds((prev) =>
@@ -870,7 +860,6 @@ export default function Onboarding() {
               <Link2 size={15} /> Generate secure links
             </Button>
           )}
-          {/* <Button variant="outline" type="button" className="btn btn-outline" onClick={copyFormLink}><Link2 size={15} /> Copy form URL</Button> */}
           <Button
             variant="default"
             type="button"

@@ -1,8 +1,9 @@
 import { cn } from "cn";
 import { Checkbox } from "../../components/ui/checkbox";
 import { Button } from "../../components/ui/button";
-import { useState } from "react";
-import { postPublicRequest } from "../../shared/services/Apiservice";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { getPublicRequest, postPublicRequest } from "../../shared/services/Apiservice";
 import { ToastError, ToastSuccess } from "../../shared/services/ToastMsg";
 import LoadingMask from "../../shared/services/LoadingMask";
 import { FileText, Image as ImageIcon, CheckCircle2, AlertTriangle, Plus, Trash2 } from "lucide-react";
@@ -41,7 +42,7 @@ const EMPTY_FORM = {
   passportNo: "", passportIssueDate: "", passportExpiryDate: "", salCode: "",
   mobileNumber: "", personalEmail: "", city: "", country: "", currentAddress: "",
   nConsEmail: "", nConsEmailStatus: "",
-  visaType: "", workVisaExpiryDate: "", hasSiemensIdCard: "", siemensIdReceivedMonth: "", whatsAppNumber: "",
+  visaType: "", workVisaExpiryDate: "", hasSiemensIdCard: "", siemensIdReceivedMonth: "", siemensGid: "", whatsAppNumber: "",
 };
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -96,6 +97,9 @@ const GF_STYLES = `
 `;
 
 export default function EmployeeDetailsForm() {
+  const [searchParams] = useSearchParams();
+  const linkToken = searchParams.get("token")?.trim() || "";
+  const [linkValid, setLinkValid] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errors, setErrors] = useState<Record<string, any>>({});
@@ -117,6 +121,19 @@ export default function EmployeeDetailsForm() {
   }>>([]);
   const [certificates, setCertificates] = useState([]);
   const [consent, setConsent] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(linkToken)) {
+      setLinkValid(false);
+      return () => { cancelled = true; };
+    }
+    setLinkValid(null);
+    getPublicRequest(`OnboardingLinks/Validate/${linkToken}`)
+      .then(result => { if (!cancelled) setLinkValid(result.data?.valid === true); })
+      .catch(() => { if (!cancelled) setLinkValid(false); });
+    return () => { cancelled = true; };
+  }, [linkToken]);
 
   /* ── field setters (clear that field's error on change) ── */
   const clearError = (field) => setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
@@ -243,6 +260,7 @@ export default function EmployeeDetailsForm() {
     }
 
     const formData = new FormData();
+    formData.append("linkToken", linkToken);
     Object.keys(formvalues).forEach((k) =>
       formData.append(k,
         k === "dateOfBirth" ? isoToDmy(formvalues.dateOfBirth)
@@ -303,6 +321,9 @@ export default function EmployeeDetailsForm() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  if (linkValid === null) return <main className="min-h-screen flex items-center justify-center p-6"><div className="card max-w-md p-8 text-center"><h1 className="text-xl font-semibold">Checking your secure link</h1><p className="mt-2 text-sm text-muted-foreground">Please wait while we verify this employee form link.</p></div></main>;
+  if (!linkValid && !submitted) return <main className="min-h-screen flex items-center justify-center p-6"><div className="card max-w-md p-8 text-center"><div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--amber-ghost)] text-warning"><AlertTriangle size={22} /></div><h1 className="text-xl font-semibold">This employee form link is unavailable</h1><p className="mt-2 text-sm text-muted-foreground">The link may be missing, expired, deactivated, or already used. Please contact the Natobotics team for a new secure link.</p></div></main>;
+
   return (
     <div className="min-h-[100vh] bg-[var(--bg)] p-[24px_12px_48px]" >
       <style>{GF_STYLES}</style>
@@ -333,7 +354,6 @@ export default function EmployeeDetailsForm() {
             <p className="text-[14px] text-[var(--text-secondary)] mt-[8px]" >
               Our HR team has received your details and documents. To make any correction after submission, please contact an authorized person.
             </p>
-            <Button variant="outline" type="button" className={cn("btn btn-outline", "mt-[20px]")} onClick={resetForm}>Submit another response</Button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} noValidate>
@@ -399,10 +419,13 @@ export default function EmployeeDetailsForm() {
                 <Q name="visaType"><FormInput label="Visa / work permit type" value={formvalues.visaType} onChange={set("visaType")} error={errors.visaType} hint="For Germany or the country you work in, e.g. Work Visa, EU Blue Card" maxLength={100} /></Q>
                 <Q name="workVisaExpiryDate"><FormDate label="Work visa expiry date" value={formvalues.workVisaExpiryDate} onChange={set("workVisaExpiryDate")} error={errors.workVisaExpiryDate} placeholder="Select date" hint="Last date you are legally permitted to work there" /></Q>
                 <Q name="hasSiemensIdCard"><FormSelect label="Do you have a valid Siemens ID card?" required options={withPlaceholder("Select", SIEMENS_OPTIONS)} value={formvalues.hasSiemensIdCard}
-                  onChange={(e) => { set("hasSiemensIdCard")(e); if (e.target.value !== "Yes") { setFormvalues((prev) => ({ ...prev, siemensIdReceivedMonth: "" })); clearError("siemensIdReceivedMonth"); } }}
+                  onChange={(e) => { set("hasSiemensIdCard")(e); if (e.target.value !== "Yes") { setFormvalues((prev) => ({ ...prev, siemensIdReceivedMonth: "", siemensGid: "" })); clearError("siemensIdReceivedMonth"); } }}
                   error={errors.hasSiemensIdCard} /></Q>
                 {formvalues.hasSiemensIdCard === "Yes" && (
-                  <Q name="siemensIdReceivedMonth"><FormMonth label="Siemens ID received month" required max={todayIso().slice(0, 7)} value={formvalues.siemensIdReceivedMonth} onChange={set("siemensIdReceivedMonth")} error={errors.siemensIdReceivedMonth} placeholder="Select month" /></Q>
+                  <>
+                    <Q name="siemensIdReceivedMonth"><FormMonth label="Siemens ID received month" required max={todayIso().slice(0, 7)} value={formvalues.siemensIdReceivedMonth} onChange={set("siemensIdReceivedMonth")} error={errors.siemensIdReceivedMonth} placeholder="Select month" /></Q>
+                    <Q name="siemensGid"><FormInput label="Siemens GID" value={formvalues.siemensGid} onChange={set("siemensGid")} hint="Optional" maxLength={100} /></Q>
+                  </>
                 )}
               </div>
             </Group>
