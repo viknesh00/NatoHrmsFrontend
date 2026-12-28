@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { UserCheck, FileText, Image as ImageIcon, Download, Eye, Save, X, Plus, Trash2 } from "lucide-react";
 import dayjs from "dayjs";
-import { getRequest, postRequest } from "../../shared/services/Apiservice";
+import { deleteRequest, getRequest, postRequest } from "../../shared/services/Apiservice";
 import { ToastError, ToastSuccess } from "../../shared/services/ToastMsg";
 import LoadingMask from "../../shared/services/LoadingMask";
 import Breadcrumb from "../../shared/services/Breadcrumb";
@@ -153,6 +153,28 @@ export default function EditOnboarding() {
       document.body.appendChild(a); a.click(); document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
     } catch { ToastError("Download failed"); } finally { setLoading(false); }
+  };
+
+  const removeStoredFile = async (type, label) => {
+    if (!window.confirm(`Delete the stored ${label}?`)) return;
+    try {
+      setLoading(true);
+      const endpoint = type === "PassportDocument"
+        ? `EmployeeOnboarding/PassportDocument/${id}`
+        : `EmployeeOnboarding/File/${id}/${type}`;
+      await deleteRequest(endpoint);
+      setRecord((current) => ({
+        ...current,
+        ...(type === "PassportCopy" ? { passportCopyFileName: null } : {}),
+        ...(type === "PassportPhoto" ? { passportPhotoFileName: null } : {}),
+        ...(type === "PassportDocument" ? { passportDocumentFileName: null } : {}),
+      }));
+      ToastSuccess(`${label} deleted`);
+    } catch (error) {
+      ToastError(error.response?.data?.message || `Could not delete ${label}`);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const fetchCertificate = (c) => getRequest(`EmployeeOnboarding/Certificate/${c.certificateId}`, null, true);
@@ -357,8 +379,10 @@ export default function EditOnboarding() {
 
         <Group title="Documents">
           {fileRow("Passport copy", <FileText size={20} color="var(--primary)" />, record.passportCopyFileName, "PassportCopy")}
+          {record.passportCopyFileName && canEdit && <Button type="button" variant="outline" className="btn btn-outline mb-3" onClick={() => removeStoredFile("PassportCopy", "passport copy")}><Trash2 size={14} /> Delete passport copy</Button>}
           {fileRow("Passport-size photo", <ImageIcon size={20} color="var(--primary)" />, record.passportPhotoFileName, "PassportPhoto")}
-          {record.passportDocumentFileName && <div className="text-[13px] text-[var(--text-secondary)] mb-[12px]">Passport document: {record.passportDocumentFileName} <button type="button" className="btn btn-outline" onClick={async () => { const res = await getRequest(`EmployeeOnboarding/PassportDocument/${id}`, null, true); window.open(URL.createObjectURL(new Blob([res.data], { type: String(res.headers["content-type"] || "application/octet-stream") })), "_blank"); }}>View</button></div>}
+          {record.passportPhotoFileName && canEdit && <Button type="button" variant="outline" className="btn btn-outline mb-3" onClick={() => removeStoredFile("PassportPhoto", "passport-size photo")}><Trash2 size={14} /> Delete passport photo</Button>}
+          {record.passportDocumentFileName && <div className="mb-[12px] flex flex-wrap items-center gap-2 text-[13px] text-[var(--text-secondary)]">Passport document: {record.passportDocumentFileName} <button type="button" className="btn btn-outline" onClick={async () => { const res = await getRequest(`EmployeeOnboarding/PassportDocument/${id}`, null, true); window.open(URL.createObjectURL(new Blob([res.data], { type: String(res.headers["content-type"] || "application/octet-stream") })), "_blank"); }}>View</button>{canEdit && <Button type="button" variant="outline" className="btn btn-outline" onClick={() => removeStoredFile("PassportDocument", "passport document")}><Trash2 size={14} /> Delete</Button>}</div>}
           {canEdit && <>
             <div className="text-[13px] text-[var(--text-muted)] m-[16px_0]" >To replace a document, upload a new file below. Leave empty to keep the current one.</div>
             <FileUploadBox id="edit-copy" label="Replace passport copy" hint="JPG, PNG or PDF · max 5 MB" accept=".jpg,.jpeg,.png,.pdf" file={newCopy}
