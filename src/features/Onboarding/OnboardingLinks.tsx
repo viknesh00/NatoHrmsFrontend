@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Ban, Copy, Download, Link2, RefreshCw, X } from "lucide-react";
+import { Ban, Copy, Download, Link2, RefreshCw, Trash2, X } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { FormInput } from "../../components/FormComponents";
 import ProTable, { StatusChip } from "../../components/ProTable";
 import WorkflowDialog from "../../components/WorkflowDialog";
 import Breadcrumb from "../../shared/services/Breadcrumb";
-import { getRequest, postRequest } from "../../shared/services/Apiservice";
+import { deleteRequest, getRequest, postRequest } from "../../shared/services/Apiservice";
 import { ToastError, ToastSuccess } from "../../shared/services/ToastMsg";
 
 type LinkRow = {
@@ -84,6 +84,16 @@ export default function OnboardingLinks() {
       ToastError(e.response?.data?.message || "Could not deactivate link");
     }
   };
+  const remove = async (row: LinkRow) => {
+    if (!window.confirm(`Delete the onboarding link for token ${row.token}?`)) return;
+    try {
+      await deleteRequest(`OnboardingLinks/${row.token}`);
+      ToastSuccess("Onboarding link deleted");
+      await load();
+    } catch (e: any) {
+      ToastError(e.response?.data?.message || "Could not delete onboarding link");
+    }
+  };
   const download = async () => {
     try {
       const r = await getRequest("OnboardingLinks/Download", null, true);
@@ -110,7 +120,7 @@ export default function OnboardingLinks() {
       field: "actions",
       label: "Actions",
       align: "right",
-      width: 112,
+      width: 152,
       renderCell: (row: LinkRow) => (
         <div className="flex items-center justify-end gap-1 whitespace-nowrap">
           <Button
@@ -134,6 +144,16 @@ export default function OnboardingLinks() {
             onClick={() => deactivate(row.token)}
           >
             <Ban size={15} />
+          </Button>
+          <Button
+            variant="ghost"
+            type="button"
+            className="icon-btn text-[var(--coral)]"
+            aria-label={`Delete onboarding link ${row.token}`}
+            title="Delete link"
+            onClick={() => remove(row)}
+          >
+            <Trash2 size={15} />
           </Button>
         </div>
       ),
